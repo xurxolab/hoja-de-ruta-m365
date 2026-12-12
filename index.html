@@ -116,6 +116,11 @@
   details.prev { margin-bottom: 14px; }
   details.prev > summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
   details.prev > summary small { color: var(--muted); font-weight: 400; }
+  .plan-ctl { display: flex; flex-wrap: wrap; gap: 14px; align-items: end; margin-bottom: 14px; }
+  .plan-ctl label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--muted); }
+  .plan-ctl select { padding: 6px 8px; border: 1px solid #c9cfd6; border-radius: 6px; background: #fff; color: var(--ink); font: inherit; }
+  .resumen { color: var(--muted); font-size: 12.5px; margin: -2px 0 8px; }
+  .kpis.mini { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
   .vacio { color: var(--muted); text-align: center; padding: 28px; }
   #drawer { position: fixed; top: 0; right: 0; width: min(480px, 100%); height: 100%; background: #fff; border-left: 1px solid var(--line); box-shadow: -6px 0 20px rgba(0,0,0,.12); padding: 20px; overflow-y: auto; transform: translateX(105%); transition: transform .18s; z-index: 5; }
   #drawer.open { transform: none; }
@@ -256,6 +261,8 @@ const FUENTE_POR_DEFECTO = "https://raw.githubusercontent.com/xurxolab/hoja-de-r
 const REFRESCO_MIN = 10;
 let URL_DATOS = "", ULTIMA = null, TIMER = null, OCUPADO = false;
 const guardado = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ""; localStorage.setItem(k, v); } catch (e) { return ""; } return ""; };
+let LEAD = guardado("hr_lead") !== "" && [0, 1, 2, 3, 4, 6].includes(+guardado("hr_lead")) ? +guardado("hr_lead") : 2;   // meses de preparación antes de la fecha de referencia
+let REFQ = guardado("hr_ref") === "preview" ? "preview" : "ga";
 const hhmm = (d) => d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
 function estadoRed(ok, texto) { const el = $("estadoRed"); el.className = "red " + (ok ? "ok" : "mal"); el.textContent = texto; }
 
@@ -381,10 +388,10 @@ function pintar() {
     [futuros("Preview"), "pasan a preview en 3 meses"], [futuros("GA"), "GA prevista en 3 meses"]]
     .map(([v, l]) => `<div class="kpi"><div class="n">${v}</div><div class="l">${l}</div></div>`).join("");
   pintarLateral();
-  const tabs = [["proximos", "Próximos 3 meses"], ["reciente", "Recién salido"], ["linea", "Línea de tiempo"], ["calendario", "Calendario"], ["lista", "Listado"]];
+  const tabs = [["proximos", "Próximos 3 meses"], ["reciente", "Recién salido"], ["planning", "Planning por Q"], ["linea", "Línea de tiempo"], ["calendario", "Calendario"], ["lista", "Listado"]];
   $("tabs").innerHTML = tabs.map(([k, t]) => `<button data-k="${k}" class="${k === VISTA ? "on" : ""}">${t}</button>`).join("");
   $("tabs").querySelectorAll("button").forEach((b) => (b.onclick = () => { VISTA = b.dataset.k; SEL = null; pintar(); }));
-  $("vista").innerHTML = VISTA === "proximos" ? vProximos(L) : VISTA === "reciente" ? vReciente(L) : VISTA === "linea" ? vLinea(L) : VISTA === "calendario" ? vCalendario(L) : vLista(L);
+  $("vista").innerHTML = VISTA === "proximos" ? vProximos(L) : VISTA === "reciente" ? vReciente(L) : VISTA === "planning" ? vPlanning(L) : VISTA === "linea" ? vLinea(L) : VISTA === "calendario" ? vCalendario(L) : vLista(L);
   enlazar();
   const fu = (D.fuentes || []).map((f) => `<span style="color:${f.ok ? "inherit" : "#b3261b"}" title="${esc(f.error || "")}">${f.ok ? "✓" : "✗"} ${esc(f.nombre)} (${f.n})</span>`).join(" · ");
   $("fuentes").innerHTML = fu ? "Fuentes: " + fu : "";
@@ -448,6 +455,50 @@ function vReciente(L) {
     if (m !== mes) { mes = m; h += `<h3 class="mes">${fmLargo(m)} <small>${R.filter((x) => fechaEvento(x).slice(0, 7) === m).length} publicadas</small></h3>`; }
     h += `<div class="ev" data-id="${esc(e.id)}"><div>${chipNov(e)}</div><div><div class="t">${esc(e.titulo)}</div><div class="m">${esc(e._p)} · ${esc(e.fuente || "")} · ${esc(etiquetaFecha(e))}</div></div><div>${e.etiqueta ? `<span class="chip d">${esc(e.etiqueta)}</span>` : ""}</div></div>`;
   });
+  return h;
+}
+
+/* ---------- planning por trimestres ---------- */
+const qDe = (ym) => ym.slice(0, 4) + " Q" + Math.ceil(+ym.slice(5) / 3);
+const addQ = (q, n) => { let y = +q.slice(0, 4), k = +q.slice(-1) - 1 + n; y += Math.floor(k / 4); k = ((k % 4) + 4) % 4; return y + " Q" + (k + 1); };
+const rangoQ = (q) => { const k = +q.slice(-1); return MES[(k - 1) * 3] + "–" + MES[k * 3 - 1]; };
+function filaPlan(x) {
+  const e = x.e, prev = REFQ === "preview", aprox = (e[prev ? "preview_precision" : "ga_precision"] || "mes") !== "mes" ? "~" : "";
+  return `<div class="ev" data-id="${esc(e.id)}"><div><span class="chip ${prev ? "p" : "g"}">${aprox}${prev ? "Prev" : "GA"} ${MES[+x.mes.slice(5) - 1]}</span></div>
+    <div><div class="t">${esc(e.titulo)}</div><div class="m">${esc(e._p)} · preparar desde ${fm(x.inicio)}</div></div>
+    <div>${x.ya ? '<span class="chip p">Preparar ya</span> ' : ""}${chipEstado(e)}</div></div>`;
+}
+function vPlanning(L) {
+  const campo = REFQ === "preview" ? "preview_mes" : "ga_mes", Q0 = qDe(M0);
+  const info = L.filter((e) => e._tipo === "roadmap" && !e._pasado && e[campo]).map((e) => {
+    const mes = e[campo], inicio = addM(mes, -LEAD);
+    return { e, mes, q: qDe(mes), inicio, ya: inicio <= M0 && mes >= M0, atras: mes < M0 };
+  });
+  const atras = info.filter((x) => x.atras), resto = info.filter((x) => !x.atras);
+  const qs = [0, 1, 2, 3, 4].map((i) => addQ(Q0, i));
+  const ya = resto.filter((x) => x.ya).length, prox = resto.filter((x) => x.inicio === addM(M0, 1)).length;
+  const despues = resto.filter((x) => x.q > qs[4]).length;
+  const opt = (v, t, cur) => `<option value="${v}"${String(cur) === String(v) ? " selected" : ""}>${t}</option>`;
+  let h = `<div class="plan-ctl">
+    <label>Fecha de referencia<select id="refSel">${opt("ga", "Disponibilidad general (GA)", REFQ)}${opt("preview", "Paso a preview", REFQ)}</select></label>
+    <label>Tiempo para prepararnos<select id="leadSel">${opt(0, "Sin margen", LEAD)}${opt(1, "1 mes antes", LEAD)}${opt(2, "2 meses antes", LEAD)}${opt(3, "3 meses antes (1 Q)", LEAD)}${opt(4, "4 meses antes", LEAD)}${opt(6, "6 meses antes (2 Q)", LEAD)}</select></label></div>`;
+  h += `<div class="kpis mini"><div class="kpi"><div class="n">${ya}</div><div class="l">en ventana de preparación ahora</div></div>
+    <div class="kpi"><div class="n">${prox}</div><div class="l">empiezan a prepararse el mes que viene</div></div>
+    <div class="kpi"><div class="n">${resto.length}</div><div class="l">con fecha prevista en los próximos trimestres</div></div></div>`;
+  if (atras.length) {
+    h += `<details class="prev"><summary>Fecha ya pasada y sin lanzar <small>${atras.length} funciones: Microsoft no ha actualizado su fecha</small></summary>${atras.slice(0, 25).map(filaPlan).join("")}${atras.length > 25 ? `<div class="vacio">…y ${atras.length - 25} más. Mira el Listado.</div>` : ""}</details>`;
+  }
+  qs.forEach((q) => {
+    const xs = resto.filter((x) => x.q === q).sort((a, b) => a.mes.localeCompare(b.mes) || a.e._p.localeCompare(b.e._p) || a.e.titulo.localeCompare(b.e.titulo));
+    const porProd = {}; xs.forEach((x) => { porProd[x.e._p] = (porProd[x.e._p] || 0) + 1; });
+    const top = Object.entries(porProd).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([p, n]) => `${esc(p)} ${n}`).join(" · ");
+    h += `<h3 class="mes">${q}${q === Q0 ? " (trimestre actual)" : ""} <small>${rangoQ(q)} · ${xs.length} funciones</small></h3>`;
+    if (!xs.length) { h += '<div class="vacio">Nada previsto con estos filtros.</div>'; return; }
+    h += `<div class="resumen">${top}</div>` + xs.slice(0, 30).map(filaPlan).join("");
+    if (xs.length > 30) h += `<details class="prev"><summary>Ver las ${xs.length - 30} restantes de ${q}</summary>${xs.slice(30).map(filaPlan).join("")}</details>`;
+  });
+  if (despues) h += `<div class="vacio">Y ${despues} funciones más con fecha posterior a ${qs[4]}. Están en el Listado.</div>`;
+  h += `<div class="aviso">La referencia es el mes que Microsoft publica (previsto, puede cambiar). «Preparar desde» es esa fecha menos el tiempo que elijas. Las fechas solo por trimestre (~) se cuentan en el primer mes. El filtro de la barra lateral decide qué productos entran.</div>`;
   return h;
 }
 
@@ -545,6 +596,7 @@ function enlazar() {
   document.querySelectorAll("#vista .dia[data-d]").forEach((el) => (el.onclick = () => { CAL_DIA = CAL_DIA === el.dataset.d ? null : el.dataset.d; pintar(); }));
   document.querySelectorAll("#vista details.prev").forEach((el) => (el.ontoggle = () => { CAL_ABIERTO = el.open; }));
   if ($("calPrev")) { $("calPrev").onclick = () => { CAL = addM(CAL || M0, -1); CAL_DIA = null; pintar(); }; $("calNext").onclick = () => { CAL = addM(CAL || M0, 1); CAL_DIA = null; pintar(); }; $("calHoy").onclick = () => { CAL = null; CAL_DIA = null; pintar(); }; }
+  if ($("leadSel")) { $("leadSel").onchange = (ev) => { LEAD = +ev.target.value; guardado("hr_lead", String(LEAD)); pintar(); }; $("refSel").onchange = (ev) => { REFQ = ev.target.value; guardado("hr_ref", REFQ); pintar(); }; }
   if ($("inclRM")) $("inclRM").onchange = (ev) => { INCL_RM = ev.target.checked; pintar(); };
   if ($("pa")) { $("pa").onclick = () => { PAG--; pintar(); }; $("ps").onclick = () => { PAG++; pintar(); }; }
 }
