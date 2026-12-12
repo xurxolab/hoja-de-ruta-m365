@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hoja de ruta Microsoft: qué viene y cuándo</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #fff; --line: #e3e6ea; --ink: #191919; --muted: #5f6670;
+    --brand: #0e3d7e; --accent: #1b64be;
+    --prev: #c77700; --prev-bg: #fff3d6;
+    --ga: #1b64be; --ga-bg: #e4effd;
+    --ok: #0b7a5f; --ok-bg: #dff5ee;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; background: var(--bg); color: var(--ink); font-size: 14px; }
+  header { background: var(--brand); color: #fff; padding: 16px 28px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; }
+  header h1 { margin: 0; font-size: 19px; font-weight: 600; }
+  header .sub { font-size: 12px; opacity: .85; margin-top: 2px; }
+  main { max-width: 1320px; margin: 0 auto; padding: 18px 24px 60px; }
+  button, select, input { font: inherit; }
+  button { border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+  button.sec { background: #fff; color: var(--accent); }
+  header button.sec { border-color: #fff; }
+  header .acc { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .red { font-size: 12.5px; opacity: .95; }
+  .red.ok::before { content: "● "; color: #6ee7b7; }
+  .red.mal::before { content: "● "; color: #fca5a5; }
+  .conectar { display: flex; gap: 8px; margin-top: 16px; justify-content: center; flex-wrap: wrap; }
+  .conectar input { padding: 7px 9px; border: 1px solid #c9cfd6; border-radius: 6px; min-width: min(520px, 90%); font: inherit; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; margin-bottom: 16px; }
+  #drop { border: 2px dashed #b6c3d3; border-radius: 8px; padding: 34px; text-align: center; color: var(--muted); background: #fbfcfd; }
+  #drop.over { border-color: var(--accent); background: var(--ga-bg); }
+  #drop h2 { margin: 0 0 6px; color: var(--ink); font-size: 17px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  .kpi .n { font-size: 26px; font-weight: 600; line-height: 1.15; }
+  .kpi .l { color: var(--muted); font-size: 12.5px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+  .filters label { display: flex; flex-direction: column; font-size: 12px; color: var(--muted); gap: 3px; }
+  .filters input, .filters select { padding: 6px 8px; border: 1px solid #c9cfd6; border-radius: 6px; background: #fff; color: var(--ink); min-width: 150px; max-width: 260px; }
+  .filters input[type=search] { min-width: 230px; }
+  .fams { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 14px; }
+  .fam { text-align: left; background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; }
+  .fam:hover { border-color: var(--accent); }
+  .fam.on { border-color: var(--accent); background: #f3f8ff; box-shadow: inset 0 0 0 1px var(--accent); }
+  .fam b { display: block; font-size: 13px; }
+  .fam span { font-size: 12px; color: var(--muted); }
+  .fam .poca { color: #a15c00; font-weight: 600; }
+  .layout { display: grid; grid-template-columns: 276px minmax(0, 1fr); gap: 18px; align-items: start; }
+  .side { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow-y: auto; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+  .cont { min-width: 0; }
+  .side .buscar { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .side input[type=search] { padding: 7px 9px; border: 1px solid #c9cfd6; border-radius: 6px; font: inherit; color: var(--ink); }
+  .side details { border-top: 1px solid var(--line); padding: 8px 0 4px; }
+  .side summary { cursor: pointer; font-weight: 600; font-size: 13px; padding: 2px 0 6px; }
+  .chk { display: grid; grid-template-columns: 18px 1fr auto; gap: 6px; align-items: start; padding: 3px 2px; font-size: 13px; cursor: pointer; border-radius: 4px; }
+  .chk:hover { background: #f3f8ff; }
+  .chk input { margin: 2px 0 0; accent-color: var(--accent); }
+  .chk em { font-style: normal; color: var(--muted); font-size: 12px; }
+  .chk .poca { grid-column: 2 / 4; font-size: 11.5px; color: #a15c00; font-weight: 600; margin-top: -2px; }
+  .listaprod { max-height: 280px; overflow-y: auto; }
+  .acc { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 6px; }
+  .acc button { background: #fff; color: var(--accent); border: 1px solid #c9d6e6; padding: 3px 9px; font-size: 12px; border-radius: 12px; }
+  .acc button:hover { border-color: var(--accent); }
+  .side .reset { width: 100%; margin-top: 10px; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .side { position: static; max-height: none; } }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 6px 0 14px; }
+  .tabs button { background: none; border: none; border-bottom: 3px solid transparent; border-radius: 0; color: var(--muted); padding: 9px 14px; }
+  .tabs button.on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+  .nota { background: #fff6e0; border-left: 4px solid #f2a600; padding: 8px 12px; font-size: 12.5px; margin-bottom: 14px; border-radius: 4px; }
+  .aviso { background: #eaf3fe; border-left: 4px solid var(--accent); padding: 8px 12px; font-size: 12.5px; margin-bottom: 14px; border-radius: 4px; }
+  .err { background: #fdecea; border-left: 4px solid #c62828; padding: 8px 12px; margin-bottom: 14px; border-radius: 4px; }
+  h3.mes { margin: 18px 0 8px; font-size: 15px; display: flex; gap: 10px; align-items: baseline; }
+  h3.mes small { color: var(--muted); font-weight: 400; }
+  .ev { display: grid; grid-template-columns: 78px 1fr auto; gap: 10px; align-items: start; padding: 9px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; margin-bottom: 6px; cursor: pointer; }
+  .ev:hover { border-color: var(--accent); }
+  .ev .t { font-weight: 600; }
+  .ev .m { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+  .chip { display: inline-block; font-size: 11.5px; font-weight: 600; border-radius: 10px; padding: 2px 9px; white-space: nowrap; }
+  .chip.p { background: var(--prev-bg); color: var(--prev); }
+  .chip.g { background: var(--ga-bg); color: var(--ga); }
+  .chip.l { background: var(--ok-bg); color: var(--ok); }
+  .chip.d { background: #eceef1; color: #444; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 12px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+  th.s { cursor: pointer; }
+  th.s:hover { color: var(--accent); }
+  tr.cl { cursor: pointer; }
+  tr.cl:hover td { background: #f3f8ff; }
+  .tl { overflow-x: auto; }
+  .tl table { min-width: 1000px; }
+  .tl th.mh { text-align: center; min-width: 62px; }
+  .tl th.now { color: var(--accent); border-bottom: 2px solid var(--accent); }
+  .tl td.c { text-align: center; padding: 4px 2px; }
+  .tl td.pr { font-weight: 600; min-width: 150px; max-width: 230px; position: sticky; left: 0; background: #fff; }
+  .cell { display: inline-flex; flex-direction: column; gap: 2px; border: 1px solid transparent; border-radius: 6px; padding: 2px; cursor: pointer; }
+  .cell:hover, .cell.on { border-color: var(--accent); background: #f3f8ff; }
+  .cell .chip { font-size: 11px; padding: 1px 7px; }
+  .vacio { color: var(--muted); text-align: center; padding: 28px; }
+  #drawer { position: fixed; top: 0; right: 0; width: min(480px, 100%); height: 100%; background: #fff; border-left: 1px solid var(--line); box-shadow: -6px 0 20px rgba(0,0,0,.12); padding: 20px; overflow-y: auto; transform: translateX(105%); transition: transform .18s; z-index: 5; }
+  #drawer.open { transform: none; }
+  #drawer h2 { font-size: 17px; margin: 0 0 10px; padding-right: 30px; }
+  #drawer .x { position: absolute; top: 12px; right: 14px; background: none; border: none; color: var(--muted); font-size: 22px; padding: 2px 8px; }
+  #drawer dl { display: grid; grid-template-columns: 110px 1fr; gap: 6px 10px; margin: 14px 0; }
+  #drawer dt { color: var(--muted); font-size: 12.5px; }
+  #drawer dd { margin: 0; }
+  #drawer p.d { color: #333; line-height: 1.45; }
+  #drawer a { color: var(--accent); }
+  footer { color: var(--muted); font-size: 12px; text-align: center; margin-top: 24px; }
+  .pager { display: flex; gap: 8px; align-items: center; margin-top: 10px; color: var(--muted); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Hoja de ruta Microsoft: qué viene y cuándo</h1>
+    <div class="sub">Datos públicos de Microsoft · se procesan en este navegador, no sale nada de este equipo</div>
+  </div>
+  <div class="acc">
+    <span id="estadoRed" class="red"></span>
+    <button class="sec" id="bActualizar" hidden>Actualizar ahora</button>
+    <button class="sec" id="bCargar">Cargar archivo</button>
+    <button class="sec" id="bEjemplo">Datos de ejemplo</button>
+    <input type="file" id="fichero" accept=".json,application/json" hidden>
+  </div>
+</header>
+<main>
+  <div id="msg"></div>
+  <div id="drop" class="card">
+    <h2>Conecta con la hoja de ruta</h2>
+    <div>Dirección en línea del archivo <code>hoja_de_ruta.json</code> (se actualiza cada hora). Si no hay conexión, arrastra aquí el archivo o pulsa «Cargar archivo».</div>
+    <div class="conectar"><input type="url" id="urlDatos" placeholder="https://raw.githubusercontent.com/…/hoja_de_ruta.json"><button id="bConectar">Conectar</button></div>
+  </div>
+  <div id="app" hidden>
+    <div class="layout">
+      <aside class="side" id="lateral" aria-label="Filtros">
+        <label class="buscar">Buscar<input type="search" id="fq" placeholder="Copilot, Purview, DLP…"></label>
+        <div id="grupos"></div>
+      </aside>
+      <section class="cont">
+        <div class="kpis" id="kpis"></div>
+        <div class="tabs" id="tabs"></div>
+        <div class="nota">Las fechas son las que Microsoft publica en su hoja de ruta: son <b>previstas</b> y pueden cambiar. Los meses sin día exacto se tratan como "mes previsto".</div>
+        <div id="vista"></div>
+      </section>
+    </div>
+  </div>
+  <footer><div id="pie"></div><div id="fuentes" style="margin-top:4px"></div></footer>
+</main>
+<aside id="drawer" aria-label="Detalle"></aside>
+
+<script>
+"use strict";
+/* ---------- utilidades ---------- */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const ESTADO = { "in development": "En desarrollo", "rolling out": "En despliegue", "launched": "Lanzada", "cancelled": "Cancelada" };
+const estado = (e) => ESTADO[(e || "").toLowerCase()] || e || "—";
+const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const fm = (k) => (k ? MES[+k.slice(5) - 1] + " " + k.slice(0, 4) : "");
+const fmLargo = (k) => (k ? MES[+k.slice(5) - 1] + " " + k.slice(0, 4) : "");
+const addM = (k, n) => { let y = +k.slice(0, 4), m = +k.slice(5) - 1 + n; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return y + "-" + String(m + 1).padStart(2, "0"); };
+let HOY = new Date();
+const qHoy = new URLSearchParams(location.search).get("hoy");   // solo para pruebas: ?hoy=2026-12-12
+if (qHoy && /^\d{4}-\d{2}-\d{2}$/.test(qHoy)) HOY = new Date(qHoy + "T12:00:00");
+const M0 = HOY.getFullYear() + "-" + String(HOY.getMonth() + 1).padStart(2, "0");
+const urlSegura = (u) => (/^https:\/\//i.test(u || "") ? u : "");
+
+/* ---------- estado ---------- */
+let D = null, ES_EJEMPLO = false;
+let F = null;   // filtros: se crean al cargar los datos
+let INCL_RM = false;   // «Recién salido»: incluir las funciones de la hoja de ruta ya lanzadas
+let VISTA = "proximos", SEL = null, SORT = { k: "modificado", d: -1 }, PAG = 0;
+const PAGE = 100;
+
+/* ---------- familias de producto ---------- */
+const FAMILIAS = ["Microsoft 365", "Copilot e IA", "Seguridad e identidad", "Windows y dispositivos", "Power Platform", "Otros"];   // Dynamics 365 se oculta a propósito
+const TIPOS = { roadmap: "Hoja de ruta (lo que viene)", novedad: "Novedades (lo ya publicado)", aviso: "Avisos de Windows" };
+const FOCO = ["Microsoft 365", "Copilot e IA", "Seguridad e identidad", "Windows y dispositivos"];
+function familia(p) {
+  const t = (p || "").toLowerCase();
+  if (/dynamics|business central|contact center/.test(t)) return "Dynamics 365";
+  if (/purview|entra|defender|information protection|sentinel|security|identity/.test(t)) return "Seguridad e identidad";
+  if (/windows|intune|edge|universal print|autopilot|autopatch/.test(t)) return "Windows y dispositivos";
+  if (/power (apps|automate|pages|platform)|dataverse/.test(t)) return "Power Platform";
+  if (/copilot|work iq|agent 365/.test(t)) return "Copilot e IA";
+  if (/teams|outlook|exchange|sharepoint|onedrive|word|excel|powerpoint|onenote|planner|viva|forms|stream|whiteboard|visio|project|to do|clipchamp|access|microsoft 365|syntex|graph|minecraft/.test(t)) return "Microsoft 365";
+  return "Otros";
+}
+// Familias en las que esta fuente (hoja de ruta de M365) no lo cubre todo; se retira el aviso cuando se amplíen las fuentes
+const PARCIAL = {
+  "Seguridad e identidad": "Cubre Purview, Entra y Defender XDR. Aún falta Sentinel.",
+  "Windows y dispositivos": "Cubre el centro de mensajes de Windows, Windows Insider y Edge. Aún falta Intune y las novedades de Windows 11 por versión."
+};
+
+/* ---------- carga de datos ---------- */
+function preparar(obj) {
+  obj.elementos.forEach((e) => {
+    e._p = (e.productos && e.productos[0]) || "Sin producto";
+    e._t = [e.titulo, e.descripcion, (e.productos || []).join(" ")].join(" ").toLowerCase();
+    e._ev = [];
+    if (e.preview_mes) e._ev.push({ tipo: "Preview", mes: e.preview_mes, prec: e.preview_precision });
+    if (e.ga_mes) e._ev.push({ tipo: "GA", mes: e.ga_mes, prec: e.ga_precision });
+    e._fs = [...new Set((e.productos && e.productos.length ? e.productos : [""]).map(familia))].filter((f) => f !== "Dynamics 365");
+    e._tipo = e.tipo || "roadmap";
+    e._lanzada = (e.estado || "").toLowerCase() === "launched";
+    e._pasado = e._lanzada || (e.estado || "").toLowerCase() === "cancelled";   // ya no es una novedad futura
+  });
+  const antes = obj.elementos.length;
+  obj.elementos = obj.elementos.filter((e) => e._fs.length);   // solo Dynamics: no interesa
+  obj.ocultos = antes - obj.elementos.length;
+  return obj;
+}
+
+function cargar(obj, ejemplo, mantener) {
+  const msg = $("msg"); if (!mantener) msg.innerHTML = "";
+  if (!obj || !Array.isArray(obj.elementos)) {
+    msg.innerHTML = '<div class="err">Los datos no tienen el formato esperado (falta la lista «elementos»). Usa el <b>hoja_de_ruta.json</b> del repositorio de datos.</div>';
+    return false;
+  }
+  D = preparar(obj); ES_EJEMPLO = !!ejemplo;
+  if (!mantener) {
+    F = filtrosPorDefecto();
+    VISTA = "proximos"; SEL = null; PAG = 0;
+    if (ejemplo) msg.innerHTML = '<div class="aviso"><b>Datos ficticios de ejemplo</b>, generados para enseñar cómo se ve. Conecta con la hoja de ruta para ver datos reales.</div>';
+  }
+  $("drop").hidden = true; $("app").hidden = false;
+  $("fq").value = F.q; pintar();
+  return true;
+}
+
+/* ---------- conexión en línea y refresco automático ---------- */
+const FUENTE_POR_DEFECTO = "https://raw.githubusercontent.com/xurxolab/hoja-de-ruta-m365/main/hoja_de_ruta.json";
+const REFRESCO_MIN = 10;
+let URL_DATOS = "", ULTIMA = null, TIMER = null, OCUPADO = false;
+const guardado = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ""; localStorage.setItem(k, v); } catch (e) { return ""; } return ""; };
+const hhmm = (d) => d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+function estadoRed(ok, texto) { const el = $("estadoRed"); el.className = "red " + (ok ? "ok" : "mal"); el.textContent = texto; }
+
+async function conectar(url, mantener) {
+  if (OCUPADO) return;
+  if (!/^https:\/\//i.test(url || "") && !/^http:\/\/(localhost|127\.0\.0\.1)/i.test(url || "")) { estadoRed(false, "Dirección no válida"); return; }
+  OCUPADO = true; $("bActualizar").disabled = true;
+  try {
+    const r = await fetch(url + (url.includes("?") ? "&" : "?") + "t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const obj = await r.json();
+    if (mantener && D && !ES_EJEMPLO && obj.generado && obj.generado === D.generado) {   // sin cambios: no se repinta
+      ULTIMA = new Date(); estadoRed(true, "En línea · sin cambios · comprobado " + hhmm(ULTIMA)); return;
+    }
+    if (!cargar(obj, false, mantener)) throw new Error("formato");
+    URL_DATOS = url; ULTIMA = new Date(); guardado("hr_url", url);
+    $("bActualizar").hidden = false;
+    estadoRed(true, "En línea · actualizado " + hhmm(ULTIMA));
+    if (!TIMER) TIMER = setInterval(() => { if (!document.hidden) conectar(URL_DATOS, true); }, REFRESCO_MIN * 60000);
+  } catch (e) {
+    if (D && !ES_EJEMPLO) estadoRed(false, "No se pudo actualizar a las " + hhmm(new Date()) + ": se muestran los datos anteriores");
+    else { estadoRed(false, "Sin conexión con los datos"); $("drop").hidden = false; $("msg").innerHTML = '<div class="err">No se pudo leer la dirección. Comprueba que existe y que tienes red, o carga el archivo a mano.</div>'; }
+  } finally { OCUPADO = false; $("bActualizar").disabled = false; }
+}
+
+function desconectar() { clearInterval(TIMER); TIMER = null; URL_DATOS = ""; $("bActualizar").hidden = true; }
+
+function leerFichero(f) {
+  if (!f) return;
+  desconectar();
+  const r = new FileReader();
+  r.onload = () => { try { cargar(JSON.parse(r.result), false, false); estadoRed(false, "Archivo local (sin actualización automática)"); } catch (e) { $("msg").innerHTML = '<div class="err">No se pudo leer el archivo: no es un JSON válido.</div>'; } };
+  r.readAsText(f);
+}
+
+/* ---------- filtros ---------- */
+function filtrosPorDefecto() {
+  const estados = new Set(D.elementos.map((e) => (e.estado || "").toLowerCase()).filter(Boolean));
+  estados.delete("cancelled");
+  const todas = [...new Set(D.elementos.flatMap((e) => e.nubes || []))];
+  const std = "Worldwide (Standard Multi-Tenant)";
+  return { q: "", fams: new Set(FOCO), tipos: new Set(Object.keys(TIPOS)), estados, nubes: new Set(todas.includes(std) ? [std] : todas), prods: new Set(), soloPreview: false };
+}
+
+function pasa(e, omit) {
+  const q = F.q.trim().toLowerCase();
+  if (q && !e._t.includes(q)) return false;
+  if (omit !== "fam" && !e._fs.some((f) => F.fams.has(f))) return false;
+  if (omit !== "tipo" && !F.tipos.has(e._tipo)) return false;
+  const es = (e.estado || "").toLowerCase();
+  if (omit !== "estado" && es && !F.estados.has(es)) return false;
+  if (omit !== "nube" && e.nubes && e.nubes.length && !e.nubes.some((n) => F.nubes.has(n))) return false;
+  if (omit !== "prod" && F.prods.size && !(e.productos || []).some((p) => F.prods.has(p))) return false;
+  if (F.soloPreview && !(e.preview_mes || (e.fases || []).includes("Preview"))) return false;
+  return true;
+}
+const filtrados = () => D.elementos.filter((e) => pasa(e, ""));
+
+function pintarLateral() {
+  const cuenta = (omit, claves, soloFut) => {
+    const m = {};
+    D.elementos.forEach((e) => { if (!pasa(e, omit) || (soloFut && e._pasado)) return; claves(e).forEach((k) => { m[k] = (m[k] || 0) + 1; }); });
+    return m;
+  };
+  const cFam = cuenta("fam", (e) => e._fs, true);
+  const cTipo = cuenta("tipo", (e) => [e._tipo], false);
+  const cEst = cuenta("estado", (e) => [(e.estado || "").toLowerCase()].filter(Boolean), false);
+  const cNube = cuenta("nube", (e) => e.nubes || [], false);
+  const cProd = cuenta("prod", (e) => (e.productos || []).filter((p) => F.fams.has(familia(p))), false);
+  F.prods.forEach((p) => { if (!(p in cProd)) cProd[p] = 0; });
+  const chk = (g, v, texto, n, marcado, extra) => `<label class="chk"><input type="checkbox" data-g="${g}" data-v="${esc(v)}"${marcado ? " checked" : ""}><span>${esc(texto)}</span><em>${n}</em>${extra || ""}</label>`;
+  const prevScroll = document.querySelector(".listaprod") ? document.querySelector(".listaprod").scrollTop : 0;
+  const nubes = [...new Set([...D.elementos.flatMap((e) => e.nubes || []), ...F.nubes])].sort((a, b) => (cNube[b] || 0) - (cNube[a] || 0));
+  const estados = [...new Set([...Object.keys(cEst), ...F.estados])].sort((a, b) => (cEst[b] || 0) - (cEst[a] || 0));
+  const prods = Object.entries(cProd).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 120);
+  $("grupos").innerHTML = `
+    <details open><summary>Bloques</summary>
+      <div class="acc"><button type="button" data-a="foco">Mi foco</button><button type="button" data-a="todas">Todos</button></div>
+      ${FAMILIAS.map((f) => chk("fam", f, f, cFam[f] || 0, F.fams.has(f), PARCIAL[f] ? '<span class="poca" title="' + esc(PARCIAL[f]) + '">cobertura parcial</span>' : "")).join("")}
+      <div class="m" style="color:var(--muted);font-size:11.5px;margin-top:4px">El número es lo que está por llegar.</div>
+    </details>
+    <details open><summary>Tipo</summary>${Object.keys(TIPOS).map((k) => chk("tipo", k, TIPOS[k], cTipo[k] || 0, F.tipos.has(k))).join("")}</details>
+    <details open><summary>Estado</summary>${estados.map((v) => chk("estado", v, estado(v), cEst[v] || 0, F.estados.has(v))).join("")}</details>
+    <details open><summary>Fase</summary>${chk("preview", "1", "Solo funciones con preview", D.elementos.filter((e) => pasa(e, "") && (e.preview_mes || (e.fases || []).includes("Preview"))).length, F.soloPreview)}</details>
+    <details open><summary>Productos</summary>
+      <div class="acc"><button type="button" data-a="limpiarprod">Ver todos</button></div>
+      <div class="m" style="color:var(--muted);font-size:11.5px;margin-bottom:4px">Marca alguno para acotar; sin marcar se ven todos los del bloque.</div>
+      <div class="listaprod">${prods.map(([p, n]) => chk("prod", p, p, n, F.prods.has(p))).join("")}</div>
+    </details>
+    <details><summary>Nube</summary>${nubes.map((v) => chk("nube", v, v, cNube[v] || 0, F.nubes.has(v))).join("")}</details>
+    <button type="button" class="sec reset" data-a="reset">Restablecer filtros</button>`;
+  const lp = document.querySelector(".listaprod"); if (lp) lp.scrollTop = prevScroll;
+}
+
+function cambio() { PAG = 0; SEL = null; pintar(); }
+$("grupos").addEventListener("change", (ev) => {
+  const t = ev.target; if (t.type !== "checkbox") return;
+  const g = t.dataset.g, v = t.dataset.v;
+  if (g === "preview") F.soloPreview = t.checked;
+  else { const S = { fam: F.fams, tipo: F.tipos, estado: F.estados, nube: F.nubes, prod: F.prods }[g]; if (t.checked) S.add(v); else S.delete(v); }
+  if (g === "fam") F.prods = new Set([...F.prods].filter((p) => F.fams.has(familia(p))));
+  cambio();
+});
+$("grupos").addEventListener("click", (ev) => {
+  const a = ev.target.dataset && ev.target.dataset.a; if (!a) return;
+  if (a === "foco") F.fams = new Set(FOCO);
+  else if (a === "todas") F.fams = new Set(FAMILIAS);
+  else if (a === "limpiarprod") F.prods = new Set();
+  else if (a === "reset") { const q = F.q; F = filtrosPorDefecto(); F.q = q; }
+  if (a === "foco" || a === "todas") F.prods = new Set([...F.prods].filter((p) => F.fams.has(familia(p))));
+  cambio();
+});
+let tq;
+$("fq").addEventListener("input", (ev) => { clearTimeout(tq); tq = setTimeout(() => { F.q = ev.target.value; cambio(); }, 200); });
+
+/* ---------- vistas ---------- */
+function pintar() {
+  const L = filtrados();
+  const futuros = (tipo) => L.filter((e) => !e._pasado).flatMap((e) => e._ev.filter((v) => v.tipo === tipo && v.mes >= M0 && v.mes < addM(M0, 3))).length;
+  const n = (est) => L.filter((e) => (e.estado || "").toLowerCase() === est).length;
+  $("kpis").innerHTML = [
+    [L.length, "elementos con estos filtros"], [n("in development"), "en desarrollo"], [n("rolling out"), "en despliegue"], [n("launched"), "lanzadas"],
+    [futuros("Preview"), "pasan a preview en 3 meses"], [futuros("GA"), "GA prevista en 3 meses"]]
+    .map(([v, l]) => `<div class="kpi"><div class="n">${v}</div><div class="l">${l}</div></div>`).join("");
+  pintarLateral();
+  const tabs = [["proximos", "Próximos 3 meses"], ["reciente", "Recién salido"], ["linea", "Línea de tiempo"], ["lista", "Listado"]];
+  $("tabs").innerHTML = tabs.map(([k, t]) => `<button data-k="${k}" class="${k === VISTA ? "on" : ""}">${t}</button>`).join("");
+  $("tabs").querySelectorAll("button").forEach((b) => (b.onclick = () => { VISTA = b.dataset.k; SEL = null; pintar(); }));
+  $("vista").innerHTML = VISTA === "proximos" ? vProximos(L) : VISTA === "reciente" ? vReciente(L) : VISTA === "linea" ? vLinea(L) : vLista(L);
+  enlazar();
+  const fu = (D.fuentes || []).map((f) => `<span style="color:${f.ok ? "inherit" : "#b3261b"}" title="${esc(f.error || "")}">${f.ok ? "✓" : "✗"} ${esc(f.nombre)} (${f.n})</span>`).join(" · ");
+  $("fuentes").innerHTML = fu ? "Fuentes: " + fu : "";
+  const g = D.generado ? new Date(D.generado) : null;
+  $("pie").textContent = `${D.total || D.elementos.length} elementos en el archivo` + (g && !isNaN(g) ? ` · generado el ${g.toLocaleDateString("es-ES")}` : "") + (D.fuente ? ` · fuente: ${D.fuente}` : "") + (D.ocultos ? ` · ${D.ocultos} elementos de Dynamics 365 ocultos` : "");
+}
+
+function chipEv(v) {
+  const aprox = v.prec && v.prec !== "mes" ? "~" : "";
+  return v.tipo === "Preview" ? `<span class="chip p">${aprox}Preview</span>` : `<span class="chip g">${aprox}GA</span>`;
+}
+const chipEstado = (e) => `<span class="chip ${(e.estado || "").toLowerCase() === "launched" ? "l" : "d"}">${esc(estado(e.estado))}</span>`;
+
+function filaEv(e, v) {
+  return `<div class="ev" data-id="${esc(e.id)}">
+    <div>${chipEv(v)}</div>
+    <div><div class="t">${esc(e.titulo)}</div><div class="m">${esc(e._p)}${e.productos && e.productos.length > 1 ? " +" + (e.productos.length - 1) : ""}</div></div>
+    <div>${chipEstado(e)}</div></div>`;
+}
+
+function vProximos(L) {
+  let html = "";
+  for (let i = 0; i < 3; i++) {
+    const mes = addM(M0, i);
+    const evs = L.filter((e) => !e._pasado).flatMap((e) => e._ev.filter((v) => v.mes === mes).map((v) => [e, v]))
+      .sort((a, b) => a[0]._p.localeCompare(b[0]._p) || a[0].titulo.localeCompare(b[0].titulo));
+    const np = evs.filter(([, v]) => v.tipo === "Preview").length;
+    html += `<h3 class="mes">${fmLargo(mes)}${i === 0 ? " (mes actual)" : ""} <small>${np} preview · ${evs.length - np} GA</small></h3>`;
+    html += evs.length ? evs.map(([e, v]) => filaEv(e, v)).join("") : '<div class="vacio">Nada previsto con estos filtros.</div>';
+  }
+  return html;
+}
+
+const finMes = (ym) => { const [y, m] = ym.split("-").map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
+const hoyISO = () => HOY.toISOString().slice(0, 10);
+// Con precisión de mes la fecha real puede ser cualquier día de ese mes: se cuenta hasta fin de mes, sin pasar de hoy
+const hastaHoy = (f) => (f > hoyISO() ? hoyISO() : f);
+const fechaEvento = (e) => {
+  if (e._tipo === "roadmap") return e.ga_mes ? hastaHoy(finMes(e.ga_mes)) : e.modificado || "";
+  return e.precision_fecha === "mes" ? hastaHoy(finMes((e.fecha || "").slice(0, 7))) : e.fecha || "";
+};
+const etiquetaFecha = (e) => (e._tipo === "roadmap" ? (e.ga_mes ? fm(e.ga_mes) : e.modificado || "") : e.precision_fecha === "mes" ? fm((e.fecha || "").slice(0, 7)) : e.fecha || "");
+const chipNov = (e) => {
+  if (e._tipo === "aviso") return '<span class="chip d">Aviso</span>';
+  if ((e.fases || []).includes("Preview")) return '<span class="chip p">Preview</span>';
+  if ((e.fases || []).includes("General Availability")) return '<span class="chip g">GA</span>';
+  return '<span class="chip d">Novedad</span>';
+};
+function vReciente(L) {
+  const dias = 60, corte = new Date(HOY.getTime() - dias * 86400000).toISOString().slice(0, 10);
+  const lim = new Date(HOY.getTime() + 86400000).toISOString().slice(0, 10);
+  const dentro = L.filter((e) => e._lanzada && fechaEvento(e) >= corte && fechaEvento(e) <= lim);
+  const nRM = dentro.filter((e) => e._tipo === "roadmap").length;
+  const R = dentro.filter((e) => INCL_RM || e._tipo !== "roadmap").sort((a, b) => (fechaEvento(a) < fechaEvento(b) ? 1 : -1));
+  const ctl = `<div class="aviso">Lo que Microsoft ha publicado en los últimos ${dias} días: novedades de Microsoft Learn, blog de Windows Insider y avisos de Windows.
+    <label style="display:block;margin-top:6px"><input type="checkbox" id="inclRM"${INCL_RM ? " checked" : ""}> Incluir también las funciones de la hoja de ruta ya lanzadas (${nRM})</label></div>`;
+  if (!R.length) return ctl + '<div class="vacio card">Nada publicado en los últimos 60 días con estos filtros.</div>';
+  let h = ctl, mes = "";
+  R.forEach((e) => {
+    const m = fechaEvento(e).slice(0, 7);
+    if (m !== mes) { mes = m; h += `<h3 class="mes">${fmLargo(m)} <small>${R.filter((x) => fechaEvento(x).slice(0, 7) === m).length} publicadas</small></h3>`; }
+    h += `<div class="ev" data-id="${esc(e.id)}"><div>${chipNov(e)}</div><div><div class="t">${esc(e.titulo)}</div><div class="m">${esc(e._p)} · ${esc(e.fuente || "")} · ${esc(etiquetaFecha(e))}</div></div><div>${e.etiqueta ? `<span class="chip d">${esc(e.etiqueta)}</span>` : ""}</div></div>`;
+  });
+  return h;
+}
+
+function vLinea(L0) {
+  const L = L0.filter((e) => e._tipo === "roadmap");
+  const meses = []; for (let i = -1; i <= 12; i++) meses.push(addM(M0, i));
+  const evs = L.flatMap((e) => e._ev.filter((v) => meses.includes(v.mes)).map((v) => [e, v]));
+  const porProd = {}; evs.forEach(([e]) => { porProd[e._p] = (porProd[e._p] || 0) + 1; });
+  const top = Object.entries(porProd).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([p]) => p);
+  const filas = [...top, ...(Object.keys(porProd).length > top.length ? ["Otros"] : [])];
+  const clave = (e) => (top.includes(e._p) ? e._p : "Otros");
+  const celda = {};
+  evs.forEach(([e, v]) => { const k = clave(e) + "|" + v.mes; (celda[k] = celda[k] || { P: 0, G: 0 })[v.tipo === "Preview" ? "P" : "G"]++; });
+  if (!filas.length) return '<div class="vacio card">No hay fechas previstas con estos filtros en el periodo mostrado.</div>';
+  let h = '<div class="tl card"><table><thead><tr><th>Producto</th>' + meses.map((m) => `<th class="mh${m === M0 ? " now" : ""}">${fm(m)}</th>`).join("") + "</tr></thead><tbody>";
+  filas.forEach((p) => {
+    h += `<tr><td class="pr">${esc(p)}</td>` + meses.map((m) => {
+      const c = celda[p + "|" + m]; if (!c) return '<td class="c"></td>';
+      const on = SEL && SEL.p === p && SEL.m === m ? " on" : "";
+      return `<td class="c"><div class="cell${on}" data-p="${esc(p)}" data-m="${m}">${c.P ? `<span class="chip p">P ${c.P}</span>` : ""}${c.G ? `<span class="chip g">GA ${c.G}</span>` : ""}</div></td>`;
+    }).join("") + "</tr>";
+  });
+  h += "</tbody></table></div><div class='aviso'>P = pasa a preview · GA = disponibilidad general prevista. Pulsa una celda para ver el detalle. Se muestran los 14 productos con más fechas en el periodo. Solo incluye la hoja de ruta; lo ya publicado está en «Recién salido».</div>";
+  if (SEL) {
+    const sel = evs.filter(([e, v]) => v.mes === SEL.m && clave(e) === SEL.p).sort((a, b) => a[1].tipo.localeCompare(b[1].tipo) || a[0].titulo.localeCompare(b[0].titulo));
+    h += `<h3 class="mes">${esc(SEL.p)} · ${fmLargo(SEL.m)} <small>${sel.length} fechas</small></h3>` + sel.map(([e, v]) => filaEv(e, v)).join("");
+  }
+  return h;
+}
+
+function vLista(L) {
+  const k = SORT.k, d = SORT.d;
+  const v = (e) => (k === "estado" ? estado(e.estado) : k === "producto" ? e._p : k === "fuente" ? e.fuente || "" : k === "preview" ? e.preview_mes || "9999" : k === "ga" ? e.ga_mes || "9999" : k === "titulo" ? e.titulo : e.modificado || "");
+  const S = L.slice().sort((a, b) => (v(a) < v(b) ? -d : v(a) > v(b) ? d : 0));
+  const pags = Math.max(1, Math.ceil(S.length / PAGE)); if (PAG >= pags) PAG = pags - 1;
+  const th = (key, t) => `<th class="s" data-k="${key}">${t}${SORT.k === key ? (SORT.d > 0 ? " ▲" : " ▼") : ""}</th>`;
+  let h = '<div class="card"><table><thead><tr>' + th("titulo", "Título") + th("producto", "Producto") + th("fuente", "Fuente") + th("estado", "Estado") + th("preview", "Preview") + th("ga", "GA prevista") + th("modificado", "Modificado") + "</tr></thead><tbody>";
+  S.slice(PAG * PAGE, PAG * PAGE + PAGE).forEach((e) => {
+    h += `<tr class="cl" data-id="${esc(e.id)}"><td>${esc(e.titulo)}</td><td>${esc(e._p)}</td><td>${esc(e.fuente || "")}</td><td>${chipEstado(e)}</td><td>${esc(e.preview_mes ? fm(e.preview_mes) : e.preview || "")}</td><td>${esc(e.ga_mes ? fm(e.ga_mes) : e.ga || "")}</td><td>${esc(e.modificado)}</td></tr>`;
+  });
+  h += "</tbody></table>" + (S.length ? "" : '<div class="vacio">Sin resultados con estos filtros.</div>') +
+    `<div class="pager"><button class="sec" id="pa"${PAG === 0 ? " disabled" : ""}>←</button> Página ${PAG + 1} de ${pags} (${S.length} elementos) <button class="sec" id="ps"${PAG >= pags - 1 ? " disabled" : ""}>→</button></div></div>`;
+  return h;
+}
+
+function enlazar() {
+  document.querySelectorAll("#vista .ev, #vista tr.cl").forEach((el) => (el.onclick = () => detalle(el.dataset.id)));
+  document.querySelectorAll("#vista .cell").forEach((el) => (el.onclick = () => { SEL = { p: el.dataset.p, m: el.dataset.m }; pintar(); }));
+  document.querySelectorAll("#vista th.s").forEach((el) => (el.onclick = () => { SORT = { k: el.dataset.k, d: SORT.k === el.dataset.k ? -SORT.d : 1 }; PAG = 0; pintar(); }));
+  if ($("inclRM")) $("inclRM").onchange = (ev) => { INCL_RM = ev.target.checked; pintar(); };
+  if ($("pa")) { $("pa").onclick = () => { PAG--; pintar(); }; $("ps").onclick = () => { PAG++; pintar(); }; }
+}
+
+/* ---------- detalle ---------- */
+function detalle(id) {
+  const e = D.elementos.find((x) => String(x.id) === String(id)); if (!e) return;
+  const lista = (a) => ((a || []).length ? a.map(esc).join(", ") : "—");
+  const l1 = urlSegura(e.enlace), l2 = urlSegura(e.mas_info);
+  $("drawer").innerHTML = `<button class="x" id="dx" aria-label="Cerrar">×</button>
+    <h2>${esc(e.titulo)}</h2>
+    <div>${chipEstado(e)} ${e._ev.map(chipEv).join(" ")}</div>
+    <p class="d">${esc(e.descripcion) || "Sin descripción."}</p>
+    <dl>
+      <dt>Fuente</dt><dd>${esc(e.fuente || "Hoja de ruta M365")}${e.etiqueta ? " · " + esc(e.etiqueta) : ""}</dd>
+      <dt>Productos</dt><dd>${lista(e.productos)}</dd>
+      <dt>Fase</dt><dd>${lista(e.fases)}</dd>
+      ${e._tipo === "roadmap" ? `<dt>Preview</dt><dd>${esc(e.preview) || "Sin fecha"}</dd>
+      <dt>GA prevista</dt><dd>${esc(e.ga) || "Sin fecha"}</dd>` : `<dt>Fecha</dt><dd>${esc(etiquetaFecha(e))}</dd>`}
+      <dt>Nube</dt><dd>${lista(e.nubes)}</dd>
+      <dt>Plataformas</dt><dd>${lista(e.plataformas)}</dd>
+      <dt>Creada</dt><dd>${esc(e.creado) || "—"}</dd>
+      <dt>Modificada</dt><dd>${esc(e.modificado) || "—"}</dd>
+    </dl>
+    <p>${l1 ? `<a href="${esc(l1)}" target="_blank" rel="noopener noreferrer">${e._tipo === "roadmap" ? "Ver en la hoja de ruta de Microsoft" : "Abrir la fuente en Microsoft"}</a>` : ""}${l1 && l2 ? "<br>" : ""}${l2 ? `<a href="${esc(l2)}" target="_blank" rel="noopener noreferrer">Más información (documentación)</a>` : ""}</p>`;
+  $("drawer").classList.add("open");
+  $("dx").onclick = () => $("drawer").classList.remove("open");
+}
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") $("drawer").classList.remove("open"); });
+
+/* ---------- ejemplo ficticio ---------- */
+function ejemplo() {
+  const prods = ["Microsoft Teams", "Microsoft 365 Copilot", "Microsoft Purview", "Microsoft Entra", "Microsoft Intune", "SharePoint", "Exchange Online", "Microsoft Defender"];
+  const est = ["In development", "In development", "Rolling out", "Launched"];
+  const el = [];
+  for (let i = 0; i < 70; i++) {
+    const p = prods[i % prods.length], s = est[i % est.length];
+    const g = addM(M0, (i % 9) - 1), pv = i % 3 ? addM(g, -2) : "";
+    el.push({ id: 900000 + i, titulo: `${p}: función de ejemplo ${i + 1}`, descripcion: "Descripción ficticia de una función, solo para mostrar el visor.",
+      estado: s, productos: [p], fases: pv ? ["Preview", "General Availability"] : ["General Availability"], nubes: ["Worldwide (Standard Multi-Tenant)"], plataformas: ["Web"],
+      preview: pv ? fm(pv) : "", preview_mes: pv, preview_precision: pv ? "mes" : "", ga: fm(g), ga_mes: g, ga_precision: "mes",
+      creado: "2026-01-15", modificado: "2026-12-" + String(1 + (i % 11)).padStart(2, "0"), enlace: "https://www.microsoft.com/microsoft-365/roadmap", mas_info: "" });
+  }
+  return { version: 1, generado: HOY.toISOString(), total: el.length, fuente: "ejemplo ficticio", elementos: el };
+}
+
+/* ---------- arranque ---------- */
+$("bCargar").onclick = () => $("fichero").click();
+$("fichero").onchange = (ev) => { leerFichero(ev.target.files[0]); ev.target.value = ""; };
+$("bEjemplo").onclick = () => { desconectar(); cargar(ejemplo(), true, false); estadoRed(false, "Datos de ejemplo"); };
+$("bActualizar").onclick = () => conectar(URL_DATOS, true);
+$("bConectar").onclick = () => conectar($("urlDatos").value.trim(), false);
+$("urlDatos").addEventListener("keydown", (ev) => { if (ev.key === "Enter") $("bConectar").click(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && URL_DATOS && ULTIMA && Date.now() - ULTIMA > 5 * 60000) conectar(URL_DATOS, true); });
+const urlInicial = new URLSearchParams(location.search).get("datos") || guardado("hr_url") || FUENTE_POR_DEFECTO;
+$("urlDatos").value = urlInicial;
+conectar(urlInicial, false);
+const drop = $("drop");
+["dragenter", "dragover"].forEach((t) => document.addEventListener(t, (ev) => { ev.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((t) => document.addEventListener(t, (ev) => { ev.preventDefault(); drop.classList.remove("over"); }));
+document.addEventListener("drop", (ev) => leerFichero(ev.dataTransfer.files[0]));
+</script>
+</body>
+</html>
