@@ -352,11 +352,100 @@ def leer_insider(datos, url):
     return out
 
 
+def leer_intune(bloques, url):
+    """Intune: h2 «Week of November 16, 2026 (Service release 2611)» -> h3 categoría -> h4 función -> párrafos."""
+    semana, cat, out, actual = None, "", [], None
+
+    def cerrar():
+        nonlocal actual
+        if actual:
+            out.append(actual)
+        actual = None
+
+    for b in bloques:
+        if b[0] == "h2":
+            cerrar()
+            semana, cat = fecha_de(b[1]), ""
+        elif b[0] == "h3":
+            cerrar()
+            cat = b[1]
+        elif b[0] == "h4" and semana:
+            cerrar()
+            actual = _novedad("", b[1], "", semana, f"{url}#{b[2]}" if b[2] else url, cat)
+            actual["_sin_enlace"] = True
+        elif b[0] == "p" and actual is not None:
+            if not actual["desc"] and not b[1].startswith("For more information"):
+                actual["desc"] = clean(b[1])
+                actual["fase"] = fase_de(b[1])
+            if actual["_sin_enlace"] and b[2]:
+                actual["enlace"], actual["_sin_enlace"] = urljoin(url, b[2]), False
+    cerrar()
+    for n in out:
+        n.pop("_sin_enlace", None)
+    return out
+
+
+def leer_sentinel(bloques, url):
+    """Sentinel: h2 mes -> h3 título (con «(Preview)» o «(GA)» a veces) -> primer párrafo = descripción."""
+    mes, out, actual = None, [], None
+
+    def cerrar():
+        nonlocal actual
+        if actual:
+            out.append(actual)
+        actual = None
+
+    for b in bloques:
+        if b[0] == "h2":
+            cerrar()
+            mes = fecha_de(b[1])
+        elif b[0] == "h3" and mes:
+            cerrar()
+            actual = _novedad(b[1], b[1], "", mes, f"{url}#{b[2]}" if b[2] else url)
+            actual["_sin_enlace"] = True
+        elif b[0] == "p" and actual is not None and not actual["desc"]:
+            actual["desc"] = clean(b[1])
+            if b[2]:
+                actual["enlace"], actual["_sin_enlace"] = urljoin(url, b[2]), False
+    cerrar()
+    for n in out:
+        n.pop("_sin_enlace", None)
+    return out
+
+
+PLATAFORMAS = r"(?:Windows|Web|Android|iOS|Mac)"
+RE_COPILOT = re.compile(r"^(.{5,220}?)\s*\[(" + PLATAFORMAS + r"(?:,\s*" + PLATAFORMAS + r")*)\]\s*(.*)$", re.S)
+
+
+def leer_copilot(bloques, url):
+    """Notas de la versión de Microsoft 365 Copilot: h2 fecha -> h3 producto -> li «**Título** [Plataformas]» + descripción.
+    Cada li de primer nivel trae dentro listas anidadas; solo cuenta el que empieza por «Título [Plataformas]»."""
+    d, prod, ancla, out = None, "", "", []
+    for b in bloques:
+        if b[0] == "h2":
+            d, prod, ancla = fecha_de(b[1]), "", b[2]
+        elif b[0] == "h3":
+            prod, ancla = b[1], b[2]
+        elif b[0] == "li" and d:
+            m = RE_COPILOT.match(b[1]["text"])
+            if not m:
+                continue
+            titulo, desc = m.group(1).strip(), m.group(3).strip()
+            if titulo.lower().startswith("dynamics 365"):
+                continue
+            enlace = urljoin(url, b[1]["href"]) if b[1]["href"] else (f"{url}#{ancla}" if ancla else url)
+            out.append(_novedad(desc, titulo, desc, d, enlace, prod))
+    return out
+
+
 FUENTES = [
     {"nombre": "Defender XDR", "precision": "mes", "url": "https://learn.microsoft.com/en-us/defender-xdr/whats-new", "producto": "Microsoft Defender XDR", "tipo": "novedad", "lector": leer_defender, "html": True},
     {"nombre": "Entra", "precision": "mes", "url": "https://learn.microsoft.com/en-us/entra/fundamentals/whats-new", "producto": "Microsoft Entra", "tipo": "novedad", "lector": leer_entra, "html": True},
     {"nombre": "Purview", "precision": "mes", "url": "https://learn.microsoft.com/en-us/purview/whats-new", "producto": "Microsoft Purview", "tipo": "novedad", "lector": leer_purview, "html": True},
     {"nombre": "Windows: centro de mensajes", "precision": "dia", "url": "https://learn.microsoft.com/en-us/windows/release-health/windows-message-center", "producto": "Windows", "tipo": "aviso", "lector": leer_windows_mensajes, "html": True},
+    {"nombre": "Intune", "precision": "dia", "url": "https://learn.microsoft.com/en-us/intune/whats-new/", "producto": "Microsoft Intune", "tipo": "novedad", "lector": leer_intune, "html": True},
+    {"nombre": "Sentinel", "precision": "mes", "url": "https://learn.microsoft.com/en-us/azure/sentinel/whats-new", "producto": "Microsoft Sentinel", "tipo": "novedad", "lector": leer_sentinel, "html": True},
+    {"nombre": "Copilot: notas de la versión", "precision": "dia", "url": "https://learn.microsoft.com/en-us/copilot/improve/release-notes", "producto": "Microsoft 365 Copilot", "tipo": "novedad", "lector": leer_copilot, "html": True},
     {"nombre": "Windows Insider", "precision": "dia", "url": "https://blogs.windows.com/windows-insider/feed/", "producto": "Windows (Insider)", "tipo": "novedad", "lector": leer_insider, "html": False},
 ]
 FUENTE_ROADMAP = "Hoja de ruta M365"
@@ -391,6 +480,13 @@ def leer_fuente(f, hoy):
     recientes = [n for n in nuevas if efectiva(n) >= corte and n["fecha"] <= hoy + timedelta(days=31)]
     if leidas == 0:
         raise ValueError("0 novedades leídas: el diseño de la página puede haber cambiado")
+    vistos, unicas = set(), []
+    for n in recientes:   # la misma novedad puede aparecer dos veces (pestañas de la página)
+        k = (n["titulo"], n["fecha"])
+        if k not in vistos:
+            vistos.add(k)
+            unicas.append(n)
+    recientes = unicas
     recientes.sort(key=lambda n: n["fecha"], reverse=True)
     return [a_elemento(f, n) for n in recientes[:MAX_POR_FUENTE]], leidas
 
