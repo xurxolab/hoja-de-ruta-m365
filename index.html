@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Hoja de ruta Microsoft: qué viene y cuándo</title>
+<title>Hoja de ruta y avisos de Microsoft</title>
 <style>
   :root {
     --bg: #f6f7f9; --card: #fff; --line: #e3e6ea; --ink: #191919; --muted: #5f6670;
@@ -171,6 +171,19 @@
   .planbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
   .planbar .m { color: var(--muted); font-size: 12.5px; }
   td.nw { white-space: nowrap; }
+  .kpis[hidden] { display: none; }
+  .tabs .tx { margin-left: auto; display: flex; gap: 8px; align-items: center; padding-bottom: 4px; }
+  .tabs .tx button { background: #fff; border: 1px solid #c9d6e6; border-radius: 16px; padding: 4px 12px; color: var(--accent); font-size: 12.5px; font-weight: 600; }
+  .tabs .tx button.on { background: var(--accent); color: #fff; }
+  #app.sinlat .layout { grid-template-columns: 1fr; }
+  #app.sinlat #lateral { display: none; }
+  #app.sinlat.latab #lateral { display: block; position: fixed; left: 0; top: 0; bottom: 0; width: 310px; max-height: none; z-index: 40; border-radius: 0 10px 10px 0; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+  #fondoLat { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 39; }
+  #lateral .latx { display: none; float: right; background: none; border: none; font-size: 22px; line-height: 1; color: var(--muted); padding: 0 4px; }
+  #app.sinlat.latab #lateral .latx { display: block; }
+  .alertaV .av-fila { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .alertaV .av-fila .txt { flex: 1 1 300px; min-width: 0; }
+  .alertaV .av-fila button { white-space: nowrap; }
   .modos .badge { background: #b3261b; color: #fff; border-radius: 10px; padding: 0 7px; font-size: 11.5px; margin-left: 6px; }
   .alertaV { border: 1px solid #f0b7b2; background: #fdecea; border-left: 4px solid #b3261b; border-radius: 6px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px; }
   .alertaV.ok { background: #f1f8f4; border-color: #cfe6d9; border-left-color: #0b7a5f; color: #2d5a45; }
@@ -205,7 +218,7 @@
 <body>
 <header>
   <div>
-    <h1>Hoja de ruta Microsoft: qué viene y cuándo</h1>
+    <h1>Hoja de ruta y avisos de Microsoft</h1>
     <div class="sub">Datos públicos de Microsoft · se procesan en este navegador, no sale nada de este equipo</div>
   </div>
   <div class="acc">
@@ -242,17 +255,19 @@
   <div id="app" hidden>
     <div class="layout">
       <aside class="side" id="lateral" aria-label="Filtros">
+        <button class="latx" id="latX" aria-label="Cerrar filtros">×</button>
         <label class="buscar">Buscar<input type="search" id="fq" placeholder="Copilot, Purview, DLP…"></label>
         <div id="grupos"></div>
       </aside>
       <section class="cont">
         <div class="kpis" id="kpis"></div>
         <div class="tabs" id="tabs"></div>
-        <div class="nota">Las fechas son las que Microsoft publica en su hoja de ruta: son <b>previstas</b> y pueden cambiar. Los meses sin día exacto se tratan como "mes previsto".</div>
+        <div class="nota" id="notaR" hidden>Las fechas son las que Microsoft publica en su hoja de ruta: son <b>previstas</b> y pueden cambiar. Los meses sin día exacto se tratan como "mes previsto".</div>
         <div id="vista"></div>
       </section>
     </div>
   </div>
+  <div id="fondoLat" hidden></div>
   <footer><div id="pie"></div><div id="fuentes" style="margin-top:4px"></div></footer>
 </main>
 <aside id="drawer" aria-label="Detalle"></aside>
@@ -471,18 +486,36 @@ let tq;
 $("fq").addEventListener("input", (ev) => { clearTimeout(tq); tq = setTimeout(() => { F.q = ev.target.value; cambio(); }, 200); });
 
 /* ---------- vistas ---------- */
+let LAT_ABIERTO = false, NOTA_ABIERTA = false;
+function filtrosActivos() {   // cuántos grupos de filtro se apartan de los valores por defecto
+  const d = filtrosPorDefecto(), igual = (a, b) => a.size === b.size && [...a].every((x) => b.has(x));
+  return (F.q.trim() ? 1 : 0) + (igual(F.fams, d.fams) ? 0 : 1) + (igual(F.tipos, d.tipos) ? 0 : 1) + (igual(F.estados, d.estados) ? 0 : 1) + (igual(F.nubes, d.nubes) ? 0 : 1) + (F.prods.size ? 1 : 0) + (F.soloPreview ? 1 : 0);
+}
+$("latX").onclick = () => { LAT_ABIERTO = false; pintar(); };
+$("fondoLat").onclick = () => { LAT_ABIERTO = false; pintar(); };
 function pintar() {
   const L = filtrados();
   const futuros = (tipo) => L.filter((e) => !e._pasado).flatMap((e) => e._ev.filter((v) => v.tipo === tipo && v.mes >= M0 && v.mes < addM(M0, 3))).length;
   const n = (est) => L.filter((e) => (e.estado || "").toLowerCase() === est).length;
+  $("kpis").hidden = VISTA === "resumen";   // en el Resumen los números ya están en las tarjetas
+  $("app").classList.toggle("sinlat", VISTA === "resumen");
+  if (VISTA !== "resumen") LAT_ABIERTO = false;
+  $("app").classList.toggle("latab", LAT_ABIERTO);
+  $("fondoLat").hidden = !(VISTA === "resumen" && LAT_ABIERTO);
   $("kpis").innerHTML = [
     [L.length, "elementos con estos filtros"], [n("in development"), "en desarrollo"], [n("rolling out"), "en despliegue"], [n("launched"), "lanzadas"],
     [futuros("Preview"), "pasan a preview en 3 meses"], [futuros("GA"), "GA prevista en 3 meses"]]
     .map(([v, l]) => `<div class="kpi"><div class="n">${v}</div><div class="l">${l}</div></div>`).join("");
   pintarLateral();
   const tabs = [["resumen", "Resumen"], ["miplan", "Mi plan" + (PLAN.size ? " (" + D.elementos.filter((e) => PLAN.has(String(e.id))).length + ")" : "")], ["proximos", "Próximos 3 meses"], ["reciente", "Recién salido"], ["planning", "Planning por Q"], ["linea", "Línea de tiempo"], ["calendario", "Calendario"], ["lista", "Listado"]];
-  $("tabs").innerHTML = tabs.map(([k, t]) => `<button data-k="${k}" class="${k === VISTA ? "on" : ""}">${t}</button>`).join("");
-  $("tabs").querySelectorAll("button").forEach((b) => (b.onclick = () => { VISTA = b.dataset.k; SEL = null; pintar(); }));
+  const nFiltros = filtrosActivos();
+  const notaAuto = ["proximos", "planning", "linea", "calendario"].includes(VISTA);
+  $("notaR").hidden = !(notaAuto || NOTA_ABIERTA);
+  $("tabs").innerHTML = tabs.map(([k, t]) => `<button data-k="${k}" class="${k === VISTA ? "on" : ""}">${t}</button>`).join("") +
+    `<span class="tx">${VISTA === "resumen" ? `<button id="bFiltros" class="${LAT_ABIERTO ? "on" : ""}">Filtros${nFiltros ? " (" + nFiltros + ")" : ""}</button>` : ""}<button id="bInfo" class="${NOTA_ABIERTA ? "on" : ""}" title="Las fechas son previstas" aria-label="Información sobre las fechas">ⓘ Fechas</button></span>`;
+  $("tabs").querySelectorAll("button[data-k]").forEach((b) => (b.onclick = () => { VISTA = b.dataset.k; SEL = null; pintar(); }));
+  if ($("bFiltros")) $("bFiltros").onclick = () => { LAT_ABIERTO = !LAT_ABIERTO; pintar(); };
+  $("bInfo").onclick = () => { NOTA_ABIERTA = !NOTA_ABIERTA; pintar(); };
   $("vista").innerHTML = VISTA === "resumen" ? vResumen(L) : VISTA === "miplan" ? vMiPlan() : VISTA === "proximos" ? vProximos(L) : VISTA === "reciente" ? vReciente(L) : VISTA === "planning" ? vPlanning(L) : VISTA === "linea" ? vLinea(L) : VISTA === "calendario" ? vCalendario(L) : vLista(L);
   enlazar();
   const fu = (D.fuentes || []).map((f) => `<span style="color:${f.ok ? "inherit" : "#b3261b"}" title="${esc(f.error || "")}">${f.ok ? "✓" : "✗"} ${esc(f.nombre)} (${f.n})</span>`).join(" · ");
@@ -927,7 +960,7 @@ function detalle(id) {
   $("drawer").querySelectorAll("[data-kc]").forEach((b) => (b.onclick = () => copiar(b.dataset.kc === "todos" ? KIT_ACTUAL.map((k) => "=== " + k.t + " ===\n" + k.txt).join("\n\n\n") : KIT_ACTUAL[+b.dataset.kc].txt, b)));
   $("dx").onclick = () => $("drawer").classList.remove("open");
 }
-document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") $("drawer").classList.remove("open"); });
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") { $("drawer").classList.remove("open"); if (LAT_ABIERTO) { LAT_ABIERTO = false; pintar(); } } });
 
 /* ---------- ejemplo ficticio ---------- */
 function ejemplo() {
@@ -946,6 +979,7 @@ function ejemplo() {
 }
 
 /* ---------- sección Vulnerabilidades (datos aparte: vulnerabilidades.json) ---------- */
+let AV_ABIERTO = false;
 let DV = null, MODO = "ruta", VV = "resumen", PAGV = 0, SORTV = { k: "prio", d: -1 }, VERR = "", ES_EJEMPLO_V = false;
 let SEEN = new Set((() => { try { return JSON.parse(localStorage.getItem("hr_vseen") || "[]"); } catch (e) { return []; } })());
 const guardarVistas = () => { try { localStorage.setItem("hr_vseen", JSON.stringify([...SEEN].slice(-1500))); } catch (e) {} };
@@ -984,13 +1018,17 @@ function pintarAlertaV() {
   const fallo = falla.length ? `<div style="margin-top:6px">⚠ No se pudo leer: ${esc(falla.join(", "))}. Puede que falten vulnerabilidades recientes.</div>` : "";
   if (!r.lista.length) { el.innerHTML = `<div class="alertaV ok">✓ Sin vulnerabilidades explotadas ni divulgadas públicamente en los últimos 14 días.${fallo}</div>`; return; }
   const top = r.lista.slice(0, 3).map((e) => `<li><button class="lnk" data-av="${esc(e.id)}">${esc(e.titulo)}</button> <span>· ${esc(e.producto)} · ${esc(e.cve)} · ${e.explotada ? "explotada" + (e.kev ? " (KEV)" : "") : "divulgada públicamente"} · ${esc(fechaCorta(e._ult))}</span></li>`).join("");
-  const nEx = r.lista.filter((e) => e.explotada).length;
-  el.innerHTML = `<div class="alertaV"><b>⚠ Vulnerabilidades a revisar:</b> ${r.lista.length} en los últimos 14 días (${nEx} explotada${nEx === 1 ? "" : "s"}, ${r.lista.length - nEx} divulgada${r.lista.length - nEx === 1 ? "" : "s"} públicamente)${r.nuevas.length ? ` · <b>${r.nuevas.length} nueva${r.nuevas.length === 1 ? "" : "s"} desde tu última visita</b>` : ""}.
-    <ul>${top}</ul>${r.lista.length > 3 ? `<div class="sub" style="color:var(--muted);margin-bottom:6px">…y ${r.lista.length - 3} más.</div>` : ""}<button class="sec" data-avir="1">Revisar todas</button>${fallo}</div>`;
+  const nEx = r.lista.filter((e) => e.explotada).length, nDiv = r.lista.length - nEx;
+  const prods = [...new Set(r.lista.map((e) => e.producto))], prodTxt = prods.slice(0, 3).join(", ") + (prods.length > 3 ? " y " + (prods.length - 3) + " más" : "");
+  const cuenta = [nEx ? nEx + " explotada" + (nEx === 1 ? "" : "s") : "", nDiv ? nDiv + " divulgada" + (nDiv === 1 ? "" : "s") + " públicamente" : ""].filter(Boolean).join(" y ");
+  el.innerHTML = `<div class="alertaV"><div class="av-fila"><span class="txt"><b>⚠ ${cuenta} en 14 días</b> · ${esc(prodTxt)}${r.nuevas.length ? ` · <b>${r.nuevas.length} nueva${r.nuevas.length === 1 ? "" : "s"} desde tu última visita</b>` : ""}</span>
+    <button class="sec" data-avtoggle="1" aria-expanded="${AV_ABIERTO}">${AV_ABIERTO ? "Ocultar ▴" : "Ver detalle ▾"}</button><button class="sec" data-avir="1">Revisar todas</button></div>
+    ${AV_ABIERTO ? `<ul>${top}</ul>${r.lista.length > 3 ? `<div class="sub" style="color:var(--muted)">…y ${r.lista.length - 3} más en «Revisar todas».</div>` : ""}` : ""}${fallo}</div>`;
 }
 $("alertaV").addEventListener("click", (ev) => {
   const t = ev.target;
   if (t.dataset && t.dataset.av) detalleV(t.dataset.av);
+  else if (t.dataset && t.dataset.avtoggle) { AV_ABIERTO = !AV_ABIERTO; pintarAlertaV(); }
   else if (t.dataset && t.dataset.avir) { VF.mot = new Set(["Explotada", "Divulgada"]); VV = "lista"; PAGV = 0; SORTV = { k: "prio", d: -1 }; MODO = "vulns"; aplicarModo(); }
 });
 
