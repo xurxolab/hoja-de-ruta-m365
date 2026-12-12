@@ -147,6 +147,15 @@
   .gleyenda { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin: 6px 0 14px; align-items: center; }
   .gleyenda i { display: inline-block; vertical-align: middle; margin-right: 4px; }
   .seg { display: inline-flex; gap: 0; } .seg button { border-radius: 0; } .seg button:first-child { border-radius: 6px 0 0 6px; } .seg button:last-child { border-radius: 0 6px 6px 0; }
+  .resumen-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(285px, 1fr)); gap: 14px; margin-bottom: 14px; }
+  .rcard { margin: 0; display: flex; flex-direction: column; }
+  .rcard h3 { margin: 0; font-size: 15px; }
+  .rcard .big { font-size: 30px; font-weight: 600; line-height: 1.15; margin-top: 4px; }
+  .rcard .sub { color: var(--muted); font-size: 12.5px; margin: 2px 0 10px; }
+  .rcard .ev { grid-template-columns: 70px 1fr; }
+  .rcard .ev > div:last-child { display: none; }
+  .rcard .pie { margin-top: auto; padding-top: 8px; }
+  .rcard .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
   .vacio { color: var(--muted); text-align: center; padding: 28px; }
   #drawer { position: fixed; top: 0; right: 0; width: min(480px, 100%); height: 100%; background: #fff; border-left: 1px solid var(--line); box-shadow: -6px 0 20px rgba(0,0,0,.12); padding: 20px; overflow-y: auto; transform: translateX(105%); transition: transform .18s; z-index: 5; }
   #drawer.open { transform: none; }
@@ -223,7 +232,7 @@ let D = null, ES_EJEMPLO = false;
 let F = null;   // filtros: se crean al cargar los datos
 let INCL_RM = false;   // «Recién salido»: incluir las funciones de la hoja de ruta ya lanzadas
 let CAL = null, CAL_DIA = null, CAL_ABIERTO = false;   // calendario: mes mostrado (AAAA-MM) y día seleccionado
-let VISTA = "proximos", SEL = null, SORT = { k: "modificado", d: -1 }, PAG = 0;
+let VISTA = "resumen", SEL = null, SORT = { k: "modificado", d: -1 }, PAG = 0;
 const PAGE = 100;
 
 /* ---------- familias de producto ---------- */
@@ -271,7 +280,7 @@ function cargar(obj, ejemplo, mantener) {
   D = preparar(obj); ES_EJEMPLO = !!ejemplo;
   if (!mantener) {
     F = filtrosPorDefecto();
-    VISTA = "proximos"; SEL = null; PAG = 0;
+    VISTA = "resumen"; SEL = null; PAG = 0;
     if (ejemplo) msg.innerHTML = '<div class="aviso"><b>Datos ficticios de ejemplo</b>, generados para enseñar cómo se ve. Conecta con la hoja de ruta para ver datos reales.</div>';
   }
   $("drop").hidden = true; $("app").hidden = false;
@@ -413,10 +422,10 @@ function pintar() {
     [futuros("Preview"), "pasan a preview en 3 meses"], [futuros("GA"), "GA prevista en 3 meses"]]
     .map(([v, l]) => `<div class="kpi"><div class="n">${v}</div><div class="l">${l}</div></div>`).join("");
   pintarLateral();
-  const tabs = [["proximos", "Próximos 3 meses"], ["reciente", "Recién salido"], ["planning", "Planning por Q"], ["linea", "Línea de tiempo"], ["calendario", "Calendario"], ["lista", "Listado"]];
+  const tabs = [["resumen", "Resumen"], ["proximos", "Próximos 3 meses"], ["reciente", "Recién salido"], ["planning", "Planning por Q"], ["linea", "Línea de tiempo"], ["calendario", "Calendario"], ["lista", "Listado"]];
   $("tabs").innerHTML = tabs.map(([k, t]) => `<button data-k="${k}" class="${k === VISTA ? "on" : ""}">${t}</button>`).join("");
   $("tabs").querySelectorAll("button").forEach((b) => (b.onclick = () => { VISTA = b.dataset.k; SEL = null; pintar(); }));
-  $("vista").innerHTML = VISTA === "proximos" ? vProximos(L) : VISTA === "reciente" ? vReciente(L) : VISTA === "planning" ? vPlanning(L) : VISTA === "linea" ? vLinea(L) : VISTA === "calendario" ? vCalendario(L) : vLista(L);
+  $("vista").innerHTML = VISTA === "resumen" ? vResumen(L) : VISTA === "proximos" ? vProximos(L) : VISTA === "reciente" ? vReciente(L) : VISTA === "planning" ? vPlanning(L) : VISTA === "linea" ? vLinea(L) : VISTA === "calendario" ? vCalendario(L) : vLista(L);
   enlazar();
   const fu = (D.fuentes || []).map((f) => `<span style="color:${f.ok ? "inherit" : "#b3261b"}" title="${esc(f.error || "")}">${f.ok ? "✓" : "✗"} ${esc(f.nombre)} (${f.n})</span>`).join(" · ");
   $("fuentes").innerHTML = fu ? "Fuentes: " + fu : "";
@@ -480,6 +489,39 @@ function vReciente(L) {
     if (m !== mes) { mes = m; h += `<h3 class="mes">${fmLargo(m)} <small>${R.filter((x) => fechaEvento(x).slice(0, 7) === m).length} publicadas</small></h3>`; }
     h += `<div class="ev" data-id="${esc(e.id)}"><div>${chipNov(e)}</div><div><div class="t">${esc(e.titulo)}</div><div class="m">${esc(e._p)} · ${esc(e.fuente || "")} · ${esc(etiquetaFecha(e))}</div></div><div>${e.etiqueta ? `<span class="chip d">${esc(e.etiqueta)}</span>` : ""}</div></div>`;
   });
+  return h;
+}
+
+/* ---------- portada: tres preguntas ---------- */
+function vResumen(L) {
+  const hoy = hoyISO(), corte = new Date(HOY.getTime() - 7 * 86400000).toISOString().slice(0, 10);
+  const semana = L.filter((e) => e._tipo !== "roadmap" && e._lanzada && e.precision_fecha === "dia" && (e.fecha || "") >= corte && (e.fecha || "") <= hoy)
+    .sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
+  const campo = REFQ === "preview" ? "preview_mes" : "ga_mes", otro = REFQ === "preview" ? "ga_mes" : "preview_mes", Q0 = qDe(M0);
+  const base = L.filter((e) => e._tipo === "roadmap" && !e._pasado && (e[campo] || e[otro])).map((e) => {
+    const mes = e[campo] || e[otro];
+    return { e, mes, q: qDe(mes), inicio: addM(mes, -LEAD), ya: true };
+  }).filter((x) => x.mes >= M0);
+  const porOrden = (a, b) => a.mes.localeCompare(b.mes) || a.e.titulo.localeCompare(b.e.titulo);
+  const preparar = base.filter((x) => x.inicio <= M0).sort(porOrden);
+  const trimestre = base.filter((x) => x.q === Q0).sort(porOrden);
+  const porProd = {}; trimestre.forEach((x) => { porProd[x.e._p] = (porProd[x.e._p] || 0) + 1; });
+  const chips = Object.entries(porProd).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([p, n]) => `<span class="chip d">${esc(p)} ${n}</span>`).join("");
+  const TOP = 5;
+  const ir = (v, t) => `<div class="pie"><button class="sec" data-ir="${v}">${t}</button></div>`;
+  const vacio = (t) => `<div class="vacio">${t}</div>`;
+  let h = '<div class="resumen-grid">';
+  h += `<div class="card rcard"><h3>¿Qué ha salido esta semana?</h3><div class="big">${semana.length}</div><div class="sub">novedades y avisos de los últimos 7 días</div>
+    ${semana.length ? semana.slice(0, TOP).map(filaNov).join("") + (semana.length > TOP ? `<div class="sub">…y ${semana.length - TOP} más</div>` : "") : vacio("Nada con fecha exacta en los últimos 7 días con estos filtros.")}
+    ${ir("reciente", "Ver todo lo reciente")}</div>`;
+  h += `<div class="card rcard"><h3>¿Qué toca preparar ya?</h3><div class="big">${preparar.length}</div><div class="sub">funciones en ventana de preparación (${LEAD ? LEAD + " " + (LEAD === 1 ? "mes" : "meses") + " antes" : "sin margen"} de ${REFQ === "preview" ? "su paso a preview" : "su GA"})</div>
+    ${preparar.length ? preparar.slice(0, TOP).map(filaPlan).join("") + (preparar.length > TOP ? `<div class="sub">…y ${preparar.length - TOP} más</div>` : "") : vacio("Ninguna con estos filtros.")}
+    ${ir("planning", "Ver el planning")}</div>`;
+  h += `<div class="card rcard"><h3>¿Qué llega este trimestre?</h3><div class="big">${trimestre.length}</div><div class="sub">funciones previstas en ${Q0} (${rangoQ(Q0)}), por producto</div>
+    ${trimestre.length ? `<div class="chips">${chips}</div>` + trimestre.slice(0, 4).map(filaPlan).join("") + (trimestre.length > 4 ? `<div class="sub">…y ${trimestre.length - 4} más</div>` : "") : vacio("Nada previsto con estos filtros.")}
+    ${ir("planning", "Ver el Gantt")}</div>`;
+  h += "</div>";
+  h += '<div class="aviso">El resumen respeta los filtros de la barra lateral: marca solo los productos que ofrecéis y verás solo lo que os afecta. El tiempo de preparación se cambia en «Planning por Q».</div>';
   return h;
 }
 
@@ -674,6 +716,7 @@ function enlazar() {
   document.querySelectorAll("#vista .dia[data-d]").forEach((el) => (el.onclick = () => { CAL_DIA = CAL_DIA === el.dataset.d ? null : el.dataset.d; pintar(); }));
   document.querySelectorAll("#vista details.prev").forEach((el) => (el.ontoggle = () => { CAL_ABIERTO = el.open; }));
   if ($("calPrev")) { $("calPrev").onclick = () => { CAL = addM(CAL || M0, -1); CAL_DIA = null; pintar(); }; $("calNext").onclick = () => { CAL = addM(CAL || M0, 1); CAL_DIA = null; pintar(); }; $("calHoy").onclick = () => { CAL = null; CAL_DIA = null; pintar(); }; }
+  document.querySelectorAll("#vista [data-ir]").forEach((b) => (b.onclick = () => { VISTA = b.dataset.ir; SEL = null; pintar(); }));
   if ($("pvG")) { $("pvG").onclick = () => { PLAN_VISTA = "gantt"; guardado("hr_pv", "gantt"); pintar(); }; $("pvL").onclick = () => { PLAN_VISTA = "lista"; guardado("hr_pv", "lista"); pintar(); }; }
   if ($("rangoSel")) $("rangoSel").onchange = (ev) => { RANGO = +ev.target.value; guardado("hr_rango", String(RANGO)); pintar(); };
   if ($("leadSel")) { $("leadSel").onchange = (ev) => { LEAD = +ev.target.value; guardado("hr_lead", String(LEAD)); pintar(); }; $("refSel").onchange = (ev) => { REFQ = ev.target.value; guardado("hr_ref", REFQ); pintar(); }; }
