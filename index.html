@@ -8,7 +8,7 @@
   :root {
     --bg: #f6f7f9; --card: #fff; --line: #e3e6ea; --ink: #191919; --muted: #5f6670;
     --brand: #0e3d7e; --accent: #1b64be;
-    --prev: #c77700; --prev-bg: #fff3d6;
+    --prev: #8a5200; --prev-bg: #fff3d6; --prev-bar: #a85f00;
     --ga: #1b64be; --ga-bg: #e4effd;
     --ok: #0b7a5f; --ok-bg: #dff5ee;
   }
@@ -19,6 +19,9 @@
   header .sub { font-size: 12px; opacity: .85; margin-top: 2px; }
   main { max-width: 1320px; margin: 0 auto; padding: 18px 24px 60px; }
   button, select, input { font: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .ev:focus-visible, tr.cl:focus-visible, .gr:focus-visible, .cell:focus-visible, .dia:focus-visible { outline-offset: -2px; border-radius: 4px; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
   button { border: 1px solid var(--accent); background: var(--accent); color: #fff; border-radius: 6px; padding: 7px 14px; cursor: pointer; }
   button.sec { background: #fff; color: var(--accent); }
   header button.sec { border-color: #fff; }
@@ -139,11 +142,12 @@
   .gb { position: absolute; top: 6px; height: 14px; border-radius: 3px; }
   .gb.prep { background: #ffd993; border: 1px solid #e0a63a; top: 8px; height: 10px; border-radius: 2px; }
   .gb.ga { background: var(--ga); }
-  .gb.pv { background: var(--prev); }
+  .gb.pv { background: var(--prev-bar); }
+  .gb.pv, .gb.ga { color: #fff; font-size: 9.5px; font-weight: 700; line-height: 14px; text-align: center; overflow: hidden; letter-spacing: .3px; }
   .gb.ap { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.45) 0 3px, transparent 3px 6px); }
   .gc { position: absolute; top: 12px; height: 3px; background: #c9d2dd; border-radius: 2px; }
-  .gd { position: absolute; top: 8px; width: 9px; height: 9px; background: var(--prev); transform: translateX(-50%) rotate(45deg); }
-  .ghoy { position: absolute; top: 0; bottom: 0; width: 2px; background: #d33; z-index: 1; pointer-events: none; }
+  .gd { position: absolute; top: 8px; width: 9px; height: 9px; background: var(--prev-bar); transform: translateX(-50%) rotate(45deg); }
+  .ghoy { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); z-index: 1; pointer-events: none; }
   .gleyenda { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin: 6px 0 14px; align-items: center; }
   .gleyenda i { display: inline-block; vertical-align: middle; margin-right: 4px; }
   .seg { display: inline-flex; gap: 0; } .seg button { border-radius: 0; } .seg button:first-child { border-radius: 6px 0 0 6px; } .seg button:last-child { border-radius: 0 6px 6px 0; }
@@ -498,23 +502,17 @@ function pintar() {
   const futuros = (tipo) => L.filter((e) => !e._pasado).flatMap((e) => e._ev.filter((v) => v.tipo === tipo && v.mes >= M0 && v.mes < addM(M0, 3))).length;
   const n = (est) => L.filter((e) => (e.estado || "").toLowerCase() === est).length;
   $("kpis").hidden = VISTA === "resumen";   // en el Resumen los números ya están en las tarjetas
-  $("app").classList.toggle("sinlat", VISTA === "resumen");
-  if (VISTA !== "resumen") LAT_ABIERTO = false;
-  $("app").classList.toggle("latab", LAT_ABIERTO);
-  $("fondoLat").hidden = !(VISTA === "resumen" && LAT_ABIERTO);
   $("kpis").innerHTML = [
     [L.length, "elementos con estos filtros"], [n("in development"), "en desarrollo"], [n("rolling out"), "en despliegue"], [n("launched"), "lanzadas"],
     [futuros("Preview"), "pasan a preview en 3 meses"], [futuros("GA"), "GA prevista en 3 meses"]]
     .map(([v, l]) => `<div class="kpi"><div class="n">${v}</div><div class="l">${l}</div></div>`).join("");
   pintarLateral();
   const tabs = [["resumen", "Resumen"], ["miplan", "Mi plan" + (PLAN.size ? " (" + D.elementos.filter((e) => PLAN.has(String(e.id))).length + ")" : "")], ["proximos", "Próximos 3 meses"], ["reciente", "Recién salido"], ["planning", "Planning por Q"], ["linea", "Línea de tiempo"], ["calendario", "Calendario"], ["lista", "Listado"]];
-  const nFiltros = filtrosActivos();
   const notaAuto = ["proximos", "planning", "linea", "calendario"].includes(VISTA);
   $("notaR").hidden = !(notaAuto || NOTA_ABIERTA);
   $("tabs").innerHTML = tabs.map(([k, t]) => `<button data-k="${k}" class="${k === VISTA ? "on" : ""}">${t}</button>`).join("") +
-    `<span class="tx">${VISTA === "resumen" ? `<button id="bFiltros" class="${LAT_ABIERTO ? "on" : ""}">Filtros${nFiltros ? " (" + nFiltros + ")" : ""}</button>` : ""}<button id="bInfo" class="${NOTA_ABIERTA ? "on" : ""}" title="Las fechas son previstas" aria-label="Información sobre las fechas">ⓘ Fechas</button></span>`;
+    `<span class="tx"><button id="bInfo" class="${NOTA_ABIERTA ? "on" : ""}" title="Las fechas son previstas" aria-label="Información sobre las fechas">ⓘ Fechas</button></span>`;
   $("tabs").querySelectorAll("button[data-k]").forEach((b) => (b.onclick = () => { VISTA = b.dataset.k; SEL = null; pintar(); }));
-  if ($("bFiltros")) $("bFiltros").onclick = () => { LAT_ABIERTO = !LAT_ABIERTO; pintar(); };
   $("bInfo").onclick = () => { NOTA_ABIERTA = !NOTA_ABIERTA; pintar(); };
   $("vista").innerHTML = VISTA === "resumen" ? vResumen(L) : VISTA === "miplan" ? vMiPlan() : VISTA === "proximos" ? vProximos(L) : VISTA === "reciente" ? vReciente(L) : VISTA === "planning" ? vPlanning(L) : VISTA === "linea" ? vLinea(L) : VISTA === "calendario" ? vCalendario(L) : vLista(L);
   enlazar();
@@ -646,8 +644,8 @@ function gantt(resto) {
       const d = Math.max(0, iP + 1), h2 = Math.min(N, iG);
       if (h2 > d) b += `<span class="gc" style="left:${pct(d)};width:${((h2 - d) / N * 100).toFixed(3)}%"></span>`;
     }
-    if (iP !== null && iP >= 0 && iP < N) b += `<span class="gb pv${ap("preview_precision")}" style="left:${pct(iP)};width:${w1}"></span>`;
-    if (iG !== null && iG >= 0 && iG < N) b += `<span class="gb ga${ap("ga_precision")}" style="left:${pct(iG)};width:${w1}"></span>`;
+    if (iP !== null && iP >= 0 && iP < N) b += `<span class="gb pv${ap("preview_precision")}" style="left:${pct(iP)};width:${w1}">P</span>`;
+    if (iG !== null && iG >= 0 && iG < N) b += `<span class="gb ga${ap("ga_precision")}" style="left:${pct(iG)};width:${w1}">GA</span>`;
     return b;
   };
   const grupos = {}; dentro.forEach((x) => { (grupos[x.e._p] = grupos[x.e._p] || []).push(x); });
@@ -663,10 +661,10 @@ function gantt(resto) {
     if (xs.length > MAXF) filas += `<div class="gg"><div class="gl" style="font-weight:400;color:var(--muted)">…y ${xs.length - MAXF} más de ${esc(prod)}</div><div class="gp"></div></div>`;
   });
   let h = `<div class="gleyenda"><span><i style="width:22px;height:10px;background:#ffd993;border:1px solid #e0a63a"></i>tiempo de preparación</span>
-    <span><i style="width:22px;height:14px;background:var(--prev)"></i>paso a preview</span>
+    <span><i style="width:22px;height:14px;background:var(--prev-bar)"></i>P = paso a preview</span>
     <span><i style="width:22px;height:3px;background:#c9d2dd"></i>en preview, aún sin GA</span>
-    <span><i style="width:22px;height:14px;background:var(--ga)"></i>disponibilidad general (GA)</span>
-    <span><i style="width:2px;height:14px;background:#d33"></i>hoy</span><span>● ya en ventana de preparación</span><span>rayado = solo se sabe el trimestre</span></div>`;
+    <span><i style="width:22px;height:14px;background:var(--ga)"></i>GA = disponibilidad general</span>
+    <span><i style="width:2px;height:14px;background:var(--ink)"></i>hoy</span><span>● ya en ventana de preparación</span><span>rayado = solo se sabe el trimestre</span></div>`;
   h += `<div class="gantt"><div style="min-width:${270 + N * 46}px;--n:${N}"><div class="gh"><div class="gl"></div><div class="gp">${qh}${mh}</div></div>${filas}</div></div>`;
   const extra = [];
   if (orden.length > MAXG) extra.push(`${orden.length - MAXG} productos más (usa los filtros de la barra lateral)`);
@@ -738,7 +736,7 @@ function vCalendario(L) {
     if (d < 1 || d > ndias) { h += '<div class="dia fuera"></div>'; continue; }
     const iso = ym + "-" + String(d).padStart(2, "0"), it = porDia[iso] || [];
     const fin = (desfase + d - 1) % 7 >= 5;
-    h += `<div class="dia${fin ? " fin" : ""}${iso === hoyISO() ? " hoy" : ""}${iso === CAL_DIA ? " sel" : ""}" data-d="${iso}"><div class="n">${d}</div>`
+    h += `<div class="dia${fin ? " fin" : ""}${iso === hoyISO() ? " hoy" : ""}${iso === CAL_DIA ? " sel" : ""}" data-d="${iso}" aria-label="${d} de ${MES_LARGO[m - 1]}: ${it.length} publicada${it.length === 1 ? "" : "s"}"><div class="n">${d}</div>`
       + it.slice(0, 3).map((e) => `<div class="ci${e._tipo === "aviso" ? " a" : ""}" data-id="${esc(e.id)}" title="${esc(e.titulo)}">${esc(e.titulo)}</div>`).join("")
       + (it.length > 3 ? `<div class="mas">+${it.length - 3} más</div>` : "") + "</div>";
   }
@@ -799,7 +797,19 @@ function vLista(L) {
   return h;
 }
 
+const KB_SEL = "#vista .ev, #vista tr.cl, #vista .gr, #vista .cell, #vista .dia[data-d], #vistaV .ev, #vistaV tr.cl";
+function hacerTeclado() {   // filas y celdas clicables: accesibles con Tab, Enter y Espacio
+  document.querySelectorAll(KB_SEL).forEach((el) => {
+    el.tabIndex = 0;
+    if (!el.hasAttribute("role")) el.setAttribute("role", el.matches("tr") ? "row" : "button");
+    if (!el.hasAttribute("aria-label")) { const t = el.querySelector(".t") || el.querySelector(".gl"); if (t) el.setAttribute("aria-label", t.textContent.trim()); }
+  });
+}
+document.addEventListener("keydown", (ev) => {
+  if ((ev.key === "Enter" || ev.key === " ") && ev.target.matches && ev.target.matches(KB_SEL)) { ev.preventDefault(); ev.target.click(); }
+});
 function enlazar() {
+  hacerTeclado();
   document.querySelectorAll("#vista .ev, #vista tr.cl, #vista .gr").forEach((el) => (el.onclick = () => detalle(el.dataset.id)));
   document.querySelectorAll("#vista .cell").forEach((el) => (el.onclick = () => { SEL = { p: el.dataset.p, m: el.dataset.m }; pintar(); }));
   document.querySelectorAll("#vista th.s").forEach((el) => (el.onclick = () => { SORT = { k: el.dataset.k, d: SORT.k === el.dataset.k ? -SORT.d : 1 }; PAG = 0; pintar(); }));
@@ -1168,6 +1178,7 @@ function vListaV(L) {
   return h;
 }
 function enlazarV() {
+  hacerTeclado();
   document.querySelectorAll("#vistaV .ev, #vistaV tr.cl").forEach((el) => (el.onclick = () => detalleV(el.dataset.v)));
   document.querySelectorAll("#vistaV th.s").forEach((el) => (el.onclick = () => { SORTV = { k: el.dataset.kv, d: SORTV.k === el.dataset.kv ? -SORTV.d : (el.dataset.kv === "cvss" || el.dataset.kv === "fecha" || el.dataset.kv === "prio" ? -1 : 1) }; PAGV = 0; pintarV(); }));
   document.querySelectorAll("#vistaV [data-irv]").forEach((b) => (b.onclick = () => { VF.mot = new Set([b.dataset.irv]); VV = "lista"; PAGV = 0; pintarV(); }));
