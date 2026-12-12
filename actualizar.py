@@ -413,6 +413,37 @@ def leer_sentinel(bloques, url):
     return out
 
 
+def leer_intune_desarrollo(bloques, url):
+    """Intune «In development»: h2 categoría -> h3 función anunciada -> primer párrafo. No traen fecha. Se detiene en «Notices»."""
+    cat, out, actual = "", [], None
+
+    def cerrar():
+        nonlocal actual
+        if actual:
+            out.append(actual)
+        actual = None
+
+    for b in bloques:
+        if b[0] == "h2":
+            cerrar()
+            if b[1].strip().lower() == "notices":
+                break
+            cat = "" if b[1].lower().startswith("in this article") else b[1]
+        elif b[0] == "h3" and cat:
+            cerrar()
+            actual = {"titulo": clean(b[1]), "desc": "", "fecha": None, "enlace": f"{url}#{b[2]}" if b[2] else url,
+                      "fase": "", "etiqueta": cat, "_sin_enlace": True}
+        elif b[0] == "p" and actual is not None:
+            if not actual["desc"] and not b[1].startswith("For more information"):
+                actual["desc"] = clean(b[1])
+            if actual["_sin_enlace"] and b[2]:
+                actual["enlace"], actual["_sin_enlace"] = urljoin(url, b[2]), False
+    cerrar()
+    for n in out:
+        n.pop("_sin_enlace", None)
+    return out
+
+
 PLATAFORMAS = r"(?:Windows|Web|Android|iOS|Mac)"
 RE_COPILOT = re.compile(r"^(.{5,220}?)\s*\[(" + PLATAFORMAS + r"(?:,\s*" + PLATAFORMAS + r")*)\]\s*(.*)$", re.S)
 
@@ -444,11 +475,24 @@ FUENTES = [
     {"nombre": "Purview", "precision": "mes", "url": "https://learn.microsoft.com/en-us/purview/whats-new", "producto": "Microsoft Purview", "tipo": "novedad", "lector": leer_purview, "html": True},
     {"nombre": "Windows: centro de mensajes", "precision": "dia", "url": "https://learn.microsoft.com/en-us/windows/release-health/windows-message-center", "producto": "Windows", "tipo": "aviso", "lector": leer_windows_mensajes, "html": True},
     {"nombre": "Intune", "precision": "dia", "url": "https://learn.microsoft.com/en-us/intune/whats-new/", "producto": "Microsoft Intune", "tipo": "novedad", "lector": leer_intune, "html": True},
+    {"nombre": "Intune: en desarrollo", "precision": "", "sin_fecha": True, "url": "https://learn.microsoft.com/en-us/intune/whats-new/in-development", "producto": "Microsoft Intune", "tipo": "roadmap", "lector": leer_intune_desarrollo, "html": True},
     {"nombre": "Sentinel", "precision": "mes", "url": "https://learn.microsoft.com/en-us/azure/sentinel/whats-new", "producto": "Microsoft Sentinel", "tipo": "novedad", "lector": leer_sentinel, "html": True},
     {"nombre": "Copilot: notas de la versión", "precision": "dia", "url": "https://learn.microsoft.com/en-us/copilot/improve/release-notes", "producto": "Microsoft 365 Copilot", "tipo": "novedad", "lector": leer_copilot, "html": True},
     {"nombre": "Windows Insider", "precision": "dia", "url": "https://blogs.windows.com/windows-insider/feed/", "producto": "Windows (Insider)", "tipo": "novedad", "lector": leer_insider, "html": False},
 ]
 FUENTE_ROADMAP = "Hoja de ruta M365"
+
+
+def a_elemento_sin_fecha(f, n):
+    """Función anunciada sin fecha prevista (Intune «In development»): vive en el listado como elemento de hoja de ruta."""
+    clave = hashlib.sha1(f"{f['nombre']}|{n['titulo']}".encode()).hexdigest()[:12]
+    return {
+        "id": "n-" + clave, "titulo": n["titulo"], "descripcion": n["desc"][:300],
+        "estado": "In development", "productos": [f["producto"]], "fases": [], "nubes": [], "plataformas": [],
+        "preview": "", "preview_mes": "", "preview_precision": "", "ga": "", "ga_mes": "", "ga_precision": "",
+        "creado": "", "modificado": "", "enlace": n["enlace"], "mas_info": "",
+        "fuente": f["nombre"], "tipo": f["tipo"], "fecha": "", "precision_fecha": "", "etiqueta": n["etiqueta"],
+    }
 
 
 def a_elemento(f, n):
@@ -473,6 +517,15 @@ def leer_fuente(f, hoy):
     datos = descargar(f["url"], aceptar="text/html,application/xhtml+xml" if f["html"] else "application/rss+xml,*/*")
     nuevas = f["lector"](bloques_de(datos), f["url"]) if f["html"] else f["lector"](datos, f["url"])
     leidas = len(nuevas)
+    if f.get("sin_fecha"):
+        if leidas == 0:
+            raise ValueError("0 novedades leídas: el diseño de la página puede haber cambiado")
+        vistos, unicas = set(), []
+        for n in nuevas:
+            if n["titulo"] not in vistos:
+                vistos.add(n["titulo"])
+                unicas.append(n)
+        return [a_elemento_sin_fecha(f, n) for n in unicas[:MAX_POR_FUENTE]], leidas
     corte = hoy - timedelta(days=VENTANA_DIAS)
     def efectiva(n):   # con precisión de mes, la novedad puede ser de cualquier día del mes: se cuenta hasta fin de mes
         return fin_de_mes(n["fecha"]) if f["precision"] == "mes" else n["fecha"]

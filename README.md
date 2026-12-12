@@ -1,10 +1,10 @@
 # Hoja de ruta Microsoft 365 / Copilot (datos)
 
-Este repositorio **solo contiene datos públicos** y el visor que los muestra: una copia normalizada de información pública de Microsoft, actualizada cada hora por GitHub Actions en `hoja_de_ruta.json`, y `index.html`, un visor que se abre en el navegador y lee ese archivo.
+Este repositorio **solo contiene datos públicos**: una copia normalizada de información pública de Microsoft, actualizada cada hora por GitHub Actions en `hoja_de_ruta.json`.
 
 Fuentes, todas públicas:
 - **Hoja de ruta de Microsoft 365 y Copilot** (API oficial): lo que viene.
-- **Microsoft Learn «What's new»** de Defender XDR, Entra, Purview, Intune y Sentinel, y las notas de la versión de Microsoft 365 Copilot: lo ya publicado.
+- **Microsoft Learn «What's new»** de Defender XDR, Entra, Purview, Intune (incluidas las funciones «en desarrollo», sin fecha) y Sentinel, y las notas de la versión de Microsoft 365 Copilot: lo ya publicado.
 - **Centro de mensajes de Windows** (Learn) y **blog de Windows Insider** (RSS).
 
 Cómo funciona:
