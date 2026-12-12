@@ -98,6 +98,24 @@
   .cell { display: inline-flex; flex-direction: column; gap: 2px; border: 1px solid transparent; border-radius: 6px; padding: 2px; cursor: pointer; }
   .cell:hover, .cell.on { border-color: var(--accent); background: #f3f8ff; }
   .cell .chip { font-size: 11px; padding: 1px 7px; }
+  .calhead { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .calhead h3 { margin: 0; flex: 1; text-align: center; font-size: 17px; text-transform: capitalize; }
+  .calhead button { padding: 5px 12px; }
+  .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 14px; }
+  .cal .dh { background: #f6f8fa; text-align: center; font-size: 12px; color: var(--muted); padding: 5px 0; }
+  .cal .dia { background: var(--card); min-height: 96px; padding: 4px 5px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .cal .dia.fuera { background: #fafbfc; cursor: default; }
+  .cal .dia .n { font-size: 12px; color: var(--muted); }
+  .cal .dia.fin { background: #fcfcfd; }
+  .cal .dia.hoy .n { color: #fff; background: var(--accent); border-radius: 10px; padding: 0 6px; align-self: flex-start; }
+  .cal .dia.sel { box-shadow: inset 0 0 0 2px var(--accent); }
+  .ci { font-size: 11.5px; line-height: 1.3; padding: 2px 4px; border-radius: 4px; background: #eef3fb; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .ci:hover { background: #dde9fb; }
+  .ci.a { background: #fdf1dc; }
+  .mas { font-size: 11px; color: var(--muted); }
+  details.prev { margin-bottom: 14px; }
+  details.prev > summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+  details.prev > summary small { color: var(--muted); font-weight: 400; }
   .vacio { color: var(--muted); text-align: center; padding: 28px; }
   #drawer { position: fixed; top: 0; right: 0; width: min(480px, 100%); height: 100%; background: #fff; border-left: 1px solid var(--line); box-shadow: -6px 0 20px rgba(0,0,0,.12); padding: 20px; overflow-y: auto; transform: translateX(105%); transition: transform .18s; z-index: 5; }
   #drawer.open { transform: none; }
@@ -173,6 +191,7 @@ const urlSegura = (u) => (/^https:\/\//i.test(u || "") ? u : "");
 let D = null, ES_EJEMPLO = false;
 let F = null;   // filtros: se crean al cargar los datos
 let INCL_RM = false;   // «Recién salido»: incluir las funciones de la hoja de ruta ya lanzadas
+let CAL = null, CAL_DIA = null, CAL_ABIERTO = false;   // calendario: mes mostrado (AAAA-MM) y día seleccionado
 let VISTA = "proximos", SEL = null, SORT = { k: "modificado", d: -1 }, PAG = 0;
 const PAGE = 100;
 
@@ -362,10 +381,10 @@ function pintar() {
     [futuros("Preview"), "pasan a preview en 3 meses"], [futuros("GA"), "GA prevista en 3 meses"]]
     .map(([v, l]) => `<div class="kpi"><div class="n">${v}</div><div class="l">${l}</div></div>`).join("");
   pintarLateral();
-  const tabs = [["proximos", "Próximos 3 meses"], ["reciente", "Recién salido"], ["linea", "Línea de tiempo"], ["lista", "Listado"]];
+  const tabs = [["proximos", "Próximos 3 meses"], ["reciente", "Recién salido"], ["linea", "Línea de tiempo"], ["calendario", "Calendario"], ["lista", "Listado"]];
   $("tabs").innerHTML = tabs.map(([k, t]) => `<button data-k="${k}" class="${k === VISTA ? "on" : ""}">${t}</button>`).join("");
   $("tabs").querySelectorAll("button").forEach((b) => (b.onclick = () => { VISTA = b.dataset.k; SEL = null; pintar(); }));
-  $("vista").innerHTML = VISTA === "proximos" ? vProximos(L) : VISTA === "reciente" ? vReciente(L) : VISTA === "linea" ? vLinea(L) : vLista(L);
+  $("vista").innerHTML = VISTA === "proximos" ? vProximos(L) : VISTA === "reciente" ? vReciente(L) : VISTA === "linea" ? vLinea(L) : VISTA === "calendario" ? vCalendario(L) : vLista(L);
   enlazar();
   const fu = (D.fuentes || []).map((f) => `<span style="color:${f.ok ? "inherit" : "#b3261b"}" title="${esc(f.error || "")}">${f.ok ? "✓" : "✗"} ${esc(f.nombre)} (${f.n})</span>`).join(" · ");
   $("fuentes").innerHTML = fu ? "Fuentes: " + fu : "";
@@ -432,6 +451,50 @@ function vReciente(L) {
   return h;
 }
 
+/* ---------- calendario ---------- */
+const MES_LARGO = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+function filaNov(e) {
+  return `<div class="ev" data-id="${esc(e.id)}"><div>${chipNov(e)}</div><div><div class="t">${esc(e.titulo)}</div><div class="m">${esc(e._p)} · ${esc(e.fuente || "")} · ${esc(etiquetaFecha(e))}</div></div><div>${e.etiqueta ? `<span class="chip d">${esc(e.etiqueta)}</span>` : ""}</div></div>`;
+}
+function vCalendario(L) {
+  const ym = CAL || M0;
+  const [y, m] = ym.split("-").map(Number);
+  const desfase = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;   // la semana empieza en lunes
+  const ndias = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const porDia = {};
+  L.forEach((e) => { if (e._tipo !== "roadmap" && e.precision_fecha === "dia" && (e.fecha || "").slice(0, 7) === ym) (porDia[e.fecha] = porDia[e.fecha] || []).push(e); });
+  const previstas = L.filter((e) => e._tipo === "roadmap" && (!e._pasado || ym < M0)).flatMap((e) => e._ev.filter((v) => v.mes === ym).map((v) => [e, v]))
+    .sort((a, b) => a[0]._p.localeCompare(b[0]._p) || a[0].titulo.localeCompare(b[0].titulo));
+  const sinDia = L.filter((e) => e._tipo !== "roadmap" && e.precision_fecha === "mes" && (e.fecha || "").slice(0, 7) === ym);
+  const nDia = Object.values(porDia).reduce((a, x) => a + x.length, 0);
+  const np = previstas.filter(([, v]) => v.tipo === "Preview").length;
+  let h = `<div class="calhead"><button class="sec" id="calPrev">←</button><h3>${MES_LARGO[m - 1]} ${y}</h3><button class="sec" id="calHoy">Hoy</button><button class="sec" id="calNext">→</button></div>`;
+  h += `<div class="cal">` + ["L", "M", "X", "J", "V", "S", "D"].map((d) => `<div class="dh">${d}</div>`).join("");
+  const total = Math.ceil((desfase + ndias) / 7) * 7;
+  for (let i = 0; i < total; i++) {
+    const d = i - desfase + 1;
+    if (d < 1 || d > ndias) { h += '<div class="dia fuera"></div>'; continue; }
+    const iso = ym + "-" + String(d).padStart(2, "0"), it = porDia[iso] || [];
+    const fin = (desfase + d - 1) % 7 >= 5;
+    h += `<div class="dia${fin ? " fin" : ""}${iso === hoyISO() ? " hoy" : ""}${iso === CAL_DIA ? " sel" : ""}" data-d="${iso}"><div class="n">${d}</div>`
+      + it.slice(0, 3).map((e) => `<div class="ci${e._tipo === "aviso" ? " a" : ""}" data-id="${esc(e.id)}" title="${esc(e.titulo)}">${esc(e.titulo)}</div>`).join("")
+      + (it.length > 3 ? `<div class="mas">+${it.length - 3} más</div>` : "") + "</div>";
+  }
+  h += "</div>";
+  if (CAL_DIA && CAL_DIA.slice(0, 7) === ym) {
+    const it = porDia[CAL_DIA] || [];
+    h += `<h3 class="mes">${+CAL_DIA.slice(8)} de ${MES_LARGO[m - 1]} <small>${it.length} publicadas</small></h3>` + (it.length ? it.map(filaNov).join("") : '<div class="vacio">Nada publicado ese día con estos filtros.</div>');
+  } else if (!nDia) {
+    h += '<div class="vacio">Ninguna novedad con día concreto este mes con estos filtros.</div>';
+  }
+  h += `<details class="prev"${CAL_ABIERTO ? " open" : ""}><summary>Con mes pero sin día (pulsa para ver) <small>${np} preview · ${previstas.length - np} GA previstas${sinDia.length ? " · " + sinDia.length + " novedades de Learn" : ""}</small></summary>`;
+  const MAX = 25, filas = [...previstas.map(([e, v]) => filaEv(e, v)), ...sinDia.map(filaNov)];
+  h += filas.length ? filas.slice(0, MAX).join("") + (filas.length > MAX ? `<div class="vacio">…y ${filas.length - MAX} más. Mira el Listado para verlas todas.</div>` : "") : '<div class="vacio">Nada con estos filtros.</div>';
+  h += "</details>";
+  h += `<div class="aviso">En el calendario caen en su día las novedades y avisos con fecha exacta (Windows, Intune, Copilot e Insider). Microsoft solo da el mes de lo que viene y de las novedades de Learn de Defender, Entra, Purview y Sentinel: están en el desplegable «Con mes pero sin día».</div>`;
+  return h;
+}
+
 function vLinea(L0) {
   const L = L0.filter((e) => e._tipo === "roadmap");
   const meses = []; for (let i = -1; i <= 12; i++) meses.push(addM(M0, i));
@@ -478,6 +541,10 @@ function enlazar() {
   document.querySelectorAll("#vista .ev, #vista tr.cl").forEach((el) => (el.onclick = () => detalle(el.dataset.id)));
   document.querySelectorAll("#vista .cell").forEach((el) => (el.onclick = () => { SEL = { p: el.dataset.p, m: el.dataset.m }; pintar(); }));
   document.querySelectorAll("#vista th.s").forEach((el) => (el.onclick = () => { SORT = { k: el.dataset.k, d: SORT.k === el.dataset.k ? -SORT.d : 1 }; PAG = 0; pintar(); }));
+  document.querySelectorAll("#vista .ci").forEach((el) => (el.onclick = (ev) => { ev.stopPropagation(); detalle(el.dataset.id); }));
+  document.querySelectorAll("#vista .dia[data-d]").forEach((el) => (el.onclick = () => { CAL_DIA = CAL_DIA === el.dataset.d ? null : el.dataset.d; pintar(); }));
+  document.querySelectorAll("#vista details.prev").forEach((el) => (el.ontoggle = () => { CAL_ABIERTO = el.open; }));
+  if ($("calPrev")) { $("calPrev").onclick = () => { CAL = addM(CAL || M0, -1); CAL_DIA = null; pintar(); }; $("calNext").onclick = () => { CAL = addM(CAL || M0, 1); CAL_DIA = null; pintar(); }; $("calHoy").onclick = () => { CAL = null; CAL_DIA = null; pintar(); }; }
   if ($("inclRM")) $("inclRM").onchange = (ev) => { INCL_RM = ev.target.checked; pintar(); };
   if ($("pa")) { $("pa").onclick = () => { PAG--; pintar(); }; $("ps").onclick = () => { PAG++; pintar(); }; }
 }
