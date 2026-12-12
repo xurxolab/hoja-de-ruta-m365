@@ -444,6 +444,73 @@ def leer_intune_desarrollo(bloques, url):
     return out
 
 
+def leer_defender_cloud(bloques, url):
+    """Defender for Cloud: h2 mes -> h3 título -> primer párrafo = fecha exacta («November 4, 2026») -> descripción."""
+    mes, out, actual = None, [], None
+
+    def cerrar():
+        nonlocal actual
+        if actual:
+            out.append(actual)
+        actual = None
+
+    for b in bloques:
+        if b[0] == "h2":
+            cerrar()
+            mes = fecha_de(b[1])
+        elif b[0] == "h3" and mes:
+            cerrar()
+            actual = _novedad(b[1], b[1], "", mes, f"{url}#{b[2]}" if b[2] else url)
+            actual.update({"_sin_enlace": True, "_fechado": False, "precision": "mes"})
+        elif b[0] == "p" and actual is not None:
+            t = b[1].strip()
+            if not actual["_fechado"] and re.fullmatch(r"[A-Za-z]{3,9}\.?\s+\d{1,2},?\s+20\d\d", t):
+                d = fecha_de(t)
+                if d and (d.year, d.month) == (mes.year, mes.month):
+                    actual["fecha"], actual["precision"], actual["_fechado"] = d, "dia", True
+                    continue
+            if not actual["desc"]:
+                actual["desc"] = clean(t)
+            if actual["_sin_enlace"] and b[2]:
+                actual["enlace"], actual["_sin_enlace"] = urljoin(url, b[2]), False
+    cerrar()
+    for n in out:
+        n.pop("_sin_enlace", None)
+        n.pop("_fechado", None)
+    return out
+
+
+def leer_windows_versiones(bloques, url):
+    """Windows 11, información de versiones: tabla «Version | Servicing option | Availability date | End of updates…».
+    Genera la disponibilidad de cada versión (novedad) y las fechas de fin de actualizaciones (aviso)."""
+    out, modo = [], None
+    for b in bloques:
+        if b[0] != "tr":
+            continue
+        c = b[1]
+        if c and c[0].strip() == "Version":
+            modo = "ciclo" if any("End of updates" in x for x in c) else None
+            continue
+        if modo != "ciclo" or len(c) < 5:
+            continue
+        m = re.match(r"^(\d{2}H[12])", c[0].strip())
+        if not m:
+            continue
+        v = m.group(1)
+        disp, home, ent = fecha_de(c[2]), c[3], c[4]
+        if disp:
+            n = _novedad("general availability", f"Windows 11 {v}: ya disponible (GA)",
+                         f"Disponibilidad general de Windows 11 {v}. Fin de actualizaciones: Home y Pro {home}; Enterprise y Education {ent}.", disp, url, "Nueva versión")
+            n["fase"], n["tipo"] = "General Availability", "novedad"
+            out.append(n)
+        for edicion, valor in (("Home y Pro", home), ("Enterprise y Education", ent)):
+            d = fecha_de(valor) if re.search(r"20\d\d", valor or "") else None
+            if d:
+                out.append(_novedad("", f"Windows 11 {v}: fin de actualizaciones ({edicion})",
+                                    f"Última fecha de actualizaciones de seguridad para Windows 11 {v} en {edicion}. Conviene planificar la migración a una versión posterior.", d, url, "Fin de soporte"))
+    return out
+
+
 PLATAFORMAS = r"(?:Windows|Web|Android|iOS|Mac)"
 RE_COPILOT = re.compile(r"^(.{5,220}?)\s*\[(" + PLATAFORMAS + r"(?:,\s*" + PLATAFORMAS + r")*)\]\s*(.*)$", re.S)
 
@@ -478,6 +545,8 @@ FUENTES = [
     {"nombre": "Intune: en desarrollo", "precision": "", "sin_fecha": True, "url": "https://learn.microsoft.com/en-us/intune/whats-new/in-development", "producto": "Microsoft Intune", "tipo": "roadmap", "lector": leer_intune_desarrollo, "html": True},
     {"nombre": "Sentinel", "precision": "mes", "url": "https://learn.microsoft.com/en-us/azure/sentinel/whats-new", "producto": "Microsoft Sentinel", "tipo": "novedad", "lector": leer_sentinel, "html": True},
     {"nombre": "Copilot: notas de la versión", "precision": "dia", "url": "https://learn.microsoft.com/en-us/copilot/improve/release-notes", "producto": "Microsoft 365 Copilot", "tipo": "novedad", "lector": leer_copilot, "html": True},
+    {"nombre": "Defender for Cloud", "precision": "dia", "url": "https://learn.microsoft.com/en-us/azure/defender-for-cloud/release-notes", "producto": "Microsoft Defender for Cloud", "tipo": "novedad", "lector": leer_defender_cloud, "html": True},
+    {"nombre": "Windows 11: versiones y fin de soporte", "precision": "dia", "adelante": 730, "url": "https://learn.microsoft.com/en-us/windows/release-health/windows11-release-information", "producto": "Windows 11", "tipo": "aviso", "lector": leer_windows_versiones, "html": True},
     {"nombre": "Windows Insider", "precision": "dia", "url": "https://blogs.windows.com/windows-insider/feed/", "producto": "Windows (Insider)", "tipo": "novedad", "lector": leer_insider, "html": False},
 ]
 FUENTE_ROADMAP = "Hoja de ruta M365"
@@ -509,7 +578,7 @@ def a_elemento(f, n):
         "preview": d.strftime("%B %Y") if prev else "", "preview_mes": mes if prev else "", "preview_precision": "mes" if prev else "",
         "ga": d.strftime("%B %Y") if ga else "", "ga_mes": mes if ga else "", "ga_precision": "mes" if ga else "",
         "creado": d.isoformat(), "modificado": d.isoformat(), "enlace": n["enlace"], "mas_info": "",
-        "fuente": f["nombre"], "tipo": f["tipo"], "fecha": d.isoformat(), "precision_fecha": f["precision"], "etiqueta": etiqueta,
+        "fuente": f["nombre"], "tipo": n.get("tipo") or f["tipo"], "fecha": d.isoformat(), "precision_fecha": n.get("precision") or f["precision"], "etiqueta": etiqueta,
     }
 
 
@@ -528,9 +597,9 @@ def leer_fuente(f, hoy):
         return [a_elemento_sin_fecha(f, n) for n in unicas[:MAX_POR_FUENTE]], leidas
     corte = hoy - timedelta(days=VENTANA_DIAS)
     def efectiva(n):   # con precisión de mes, la novedad puede ser de cualquier día del mes: se cuenta hasta fin de mes
-        return fin_de_mes(n["fecha"]) if f["precision"] == "mes" else n["fecha"]
+        return fin_de_mes(n["fecha"]) if (n.get("precision") or f["precision"]) == "mes" else n["fecha"]
 
-    recientes = [n for n in nuevas if efectiva(n) >= corte and n["fecha"] <= hoy + timedelta(days=31)]
+    recientes = [n for n in nuevas if efectiva(n) >= corte and n["fecha"] <= hoy + timedelta(days=f.get("adelante", 31))]
     if leidas == 0:
         raise ValueError("0 novedades leídas: el diseño de la página puede haber cambiado")
     vistos, unicas = set(), []
