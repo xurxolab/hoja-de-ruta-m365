@@ -141,6 +141,7 @@
   .gb.ga { background: var(--ga); }
   .gb.pv { background: var(--prev); }
   .gb.ap { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.45) 0 3px, transparent 3px 6px); }
+  .gc { position: absolute; top: 12px; height: 3px; background: #c9d2dd; border-radius: 2px; }
   .gd { position: absolute; top: 8px; width: 9px; height: 9px; background: var(--prev); transform: translateX(-50%) rotate(45deg); }
   .ghoy { position: absolute; top: 0; bottom: 0; width: 2px; background: #d33; z-index: 1; pointer-events: none; }
   .gleyenda { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin: 6px 0 14px; align-items: center; }
@@ -490,9 +491,9 @@ const qDe = (ym) => ym.slice(0, 4) + " Q" + Math.ceil(+ym.slice(5) / 3);
 const addQ = (q, n) => { let y = +q.slice(0, 4), k = +q.slice(-1) - 1 + n; y += Math.floor(k / 4); k = ((k % 4) + 4) % 4; return y + " Q" + (k + 1); };
 const rangoQ = (q) => { const k = +q.slice(-1); return MES[(k - 1) * 3] + "–" + MES[k * 3 - 1]; };
 function filaPlan(x) {
-  const e = x.e, prev = REFQ === "preview", aprox = (e[prev ? "preview_precision" : "ga_precision"] || "mes") !== "mes" ? "~" : "";
+  const e = x.e, prev = e.preview_mes === x.mes && (REFQ === "preview" || !e.ga_mes), aprox = (e[prev ? "preview_precision" : "ga_precision"] || "mes") !== "mes" ? "~" : "";
   return `<div class="ev" data-id="${esc(e.id)}"><div><span class="chip ${prev ? "p" : "g"}">${aprox}${prev ? "Prev" : "GA"} ${MES[+x.mes.slice(5) - 1]}</span></div>
-    <div><div class="t">${esc(e.titulo)}</div><div class="m">${esc(e._p)} · preparar desde ${fm(x.inicio)}</div></div>
+    <div><div class="t">${esc(e.titulo)}</div><div class="m">${esc(e._p)} · ${e.preview_mes ? "preview " + fm(e.preview_mes) + " · " : ""}${e.ga_mes ? "GA " + fm(e.ga_mes) + " · " : ""}preparar desde ${fm(x.inicio)}</div></div>
     <div>${x.ya ? '<span class="chip p">Preparar ya</span> ' : ""}${chipEstado(e)}</div></div>`;
 }
 function gantt(resto) {
@@ -506,12 +507,17 @@ function gantt(resto) {
   const diasMes = new Date(HOY.getFullYear(), HOY.getMonth() + 1, 0).getDate();
   const hoy = `<span class="ghoy" style="left:${(((HOY.getDate() - 1) / diasMes) / N * 100).toFixed(3)}%"></span>`;
   const barras = (x) => {
-    const i = idx(x.mes), ini = Math.max(0, i - LEAD), prev = REFQ === "preview";
-    const aprox = (x.e[prev ? "preview_precision" : "ga_precision"] || "mes") !== "mes";
+    const e = x.e, a = idx(x.mes), iP = e.preview_mes ? idx(e.preview_mes) : null, iG = e.ga_mes ? idx(e.ga_mes) : null;
+    const ap = (campo) => ((e[campo] || "mes") !== "mes" ? " ap" : "");
     let b = "";
-    if (LEAD > 0 && i > 0) b += `<span class="gb prep" style="left:${pct(ini)};width:${((i - ini) / N * 100).toFixed(3)}%"></span>`;
-    b += `<span class="gb ${prev ? "pv" : "ga"}${aprox ? " ap" : ""}" style="left:${pct(i)};width:${w1}"></span>`;
-    if (!prev && x.e.preview_mes) { const j = idx(x.e.preview_mes); if (j >= 0 && j < N && j !== i) b += `<span class="gd" style="left:calc(${pct(j)} + ${(100 / N / 2).toFixed(3)}%)"></span>`; }
+    const ini = Math.max(0, a - LEAD);
+    if (LEAD > 0 && a > 0 && ini < N) b += `<span class="gb prep" style="left:${pct(ini)};width:${((Math.min(a, N) - ini) / N * 100).toFixed(3)}%"></span>`;
+    if (iP !== null && iG !== null && iG > iP) {   // tramo en que ya está en preview y aún no es GA
+      const d = Math.max(0, iP + 1), h2 = Math.min(N, iG);
+      if (h2 > d) b += `<span class="gc" style="left:${pct(d)};width:${((h2 - d) / N * 100).toFixed(3)}%"></span>`;
+    }
+    if (iP !== null && iP >= 0 && iP < N) b += `<span class="gb pv${ap("preview_precision")}" style="left:${pct(iP)};width:${w1}"></span>`;
+    if (iG !== null && iG >= 0 && iG < N) b += `<span class="gb ga${ap("ga_precision")}" style="left:${pct(iG)};width:${w1}"></span>`;
     return b;
   };
   const grupos = {}; dentro.forEach((x) => { (grupos[x.e._p] = grupos[x.e._p] || []).push(x); });
@@ -522,13 +528,14 @@ function gantt(resto) {
     xs.sort((a, b) => a.mes.localeCompare(b.mes) || a.e.titulo.localeCompare(b.e.titulo));
     filas += `<div class="gg"><div class="gl">${esc(prod)} · ${xs.length}</div><div class="gp"></div></div>`;
     xs.slice(0, MAXF).forEach((x) => {
-      filas += `<div class="gr" data-id="${esc(x.e.id)}" title="${esc(x.e.titulo)} · ${REFQ === "preview" ? "preview" : "GA"} ${fm(x.mes)} · preparar desde ${fm(x.inicio)}"><div class="gl">${x.ya ? "● " : ""}${esc(x.e.titulo)}</div><div class="gp">${barras(x)}${hoy}</div></div>`;
+      filas += `<div class="gr" data-id="${esc(x.e.id)}" title="${esc(x.e.titulo)}${x.e.preview_mes ? " · preview " + fm(x.e.preview_mes) : ""}${x.e.ga_mes ? " · GA " + fm(x.e.ga_mes) : ""} · preparar desde ${fm(x.inicio)}"><div class="gl">${x.ya ? "● " : ""}${esc(x.e.titulo)}</div><div class="gp">${barras(x)}${hoy}</div></div>`;
     });
     if (xs.length > MAXF) filas += `<div class="gg"><div class="gl" style="font-weight:400;color:var(--muted)">…y ${xs.length - MAXF} más de ${esc(prod)}</div><div class="gp"></div></div>`;
   });
   let h = `<div class="gleyenda"><span><i style="width:22px;height:10px;background:#ffd993;border:1px solid #e0a63a"></i>tiempo de preparación</span>
-    <span><i style="width:22px;height:14px;background:${REFQ === "preview" ? "var(--prev)" : "var(--ga)"}"></i>${REFQ === "preview" ? "mes de paso a preview" : "mes de disponibilidad (GA)"}</span>
-    ${REFQ === "ga" ? '<span><i style="width:9px;height:9px;background:var(--prev);transform:rotate(45deg)"></i>paso a preview</span>' : ""}
+    <span><i style="width:22px;height:14px;background:var(--prev)"></i>paso a preview</span>
+    <span><i style="width:22px;height:3px;background:#c9d2dd"></i>en preview, aún sin GA</span>
+    <span><i style="width:22px;height:14px;background:var(--ga)"></i>disponibilidad general (GA)</span>
     <span><i style="width:2px;height:14px;background:#d33"></i>hoy</span><span>● ya en ventana de preparación</span><span>rayado = solo se sabe el trimestre</span></div>`;
   h += `<div class="gantt"><div style="min-width:${270 + N * 46}px;--n:${N}"><div class="gh"><div class="gl"></div><div class="gp">${qh}${mh}</div></div>${filas}</div></div>`;
   const extra = [];
@@ -540,8 +547,9 @@ function gantt(resto) {
 
 function vPlanning(L) {
   const campo = REFQ === "preview" ? "preview_mes" : "ga_mes", Q0 = qDe(M0);
-  const info = L.filter((e) => e._tipo === "roadmap" && !e._pasado && e[campo]).map((e) => {
-    const mes = e[campo], inicio = addM(mes, -LEAD);
+  const otro = REFQ === "preview" ? "ga_mes" : "preview_mes";
+  const info = L.filter((e) => e._tipo === "roadmap" && !e._pasado && (e[campo] || e[otro])).map((e) => {
+    const mes = e[campo] || e[otro], inicio = addM(mes, -LEAD);
     return { e, mes, q: qDe(mes), inicio, ya: inicio <= M0 && mes >= M0, atras: mes < M0 };
   });
   const atras = info.filter((x) => x.atras), resto = info.filter((x) => !x.atras);
@@ -550,7 +558,7 @@ function vPlanning(L) {
   const despues = resto.filter((x) => x.q > qs[4]).length;
   const opt = (v, t, cur) => `<option value="${v}"${String(cur) === String(v) ? " selected" : ""}>${t}</option>`;
   let h = `<div class="plan-ctl">
-    <label>Fecha de referencia<select id="refSel">${opt("ga", "Disponibilidad general (GA)", REFQ)}${opt("preview", "Paso a preview", REFQ)}</select></label>
+    <label>Preparar antes de<select id="refSel">${opt("ga", "GA (disponibilidad general)", REFQ)}${opt("preview", "Paso a preview", REFQ)}</select></label>
     <label>Tiempo para prepararnos<select id="leadSel">${opt(0, "Sin margen", LEAD)}${opt(1, "1 mes antes", LEAD)}${opt(2, "2 meses antes", LEAD)}${opt(3, "3 meses antes (1 Q)", LEAD)}${opt(4, "4 meses antes", LEAD)}${opt(6, "6 meses antes (2 Q)", LEAD)}</select></label></div>`;
   h += `<div class="kpis mini"><div class="kpi"><div class="n">${ya}</div><div class="l">en ventana de preparación ahora</div></div>
     <div class="kpi"><div class="n">${prox}</div><div class="l">empiezan a prepararse el mes que viene</div></div>
@@ -571,7 +579,7 @@ function vPlanning(L) {
     if (xs.length > 30) h += `<details class="prev"><summary>Ver las ${xs.length - 30} restantes de ${q}</summary>${xs.slice(30).map(filaPlan).join("")}</details>`;
   });
   if (despues && PLAN_VISTA !== "gantt") h += `<div class="vacio">Y ${despues} funciones más con fecha posterior a ${qs[4]}. Están en el Listado.</div>`;
-  h += `<div class="aviso">La referencia es el mes que Microsoft publica (previsto, puede cambiar). «Preparar desde» es esa fecha menos el tiempo que elijas. Las fechas solo por trimestre (~) se cuentan en el primer mes. El filtro de la barra lateral decide qué productos entran.</div>`;
+  h += `<div class="aviso">Se dibujan siempre el paso a preview y el GA. «Preparar antes de» decide desde qué fecha se cuenta el tiempo de preparación: «Preparar desde» es esa fecha menos el margen que elijas. Las fechas son previstas y pueden cambiar. Las fechas solo por trimestre (~) se cuentan en el primer mes. El filtro de la barra lateral decide qué productos entran.</div>`;
   return h;
 }
 
