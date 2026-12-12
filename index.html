@@ -157,6 +157,19 @@
   .rcard .pie { margin-top: auto; padding-top: 8px; }
   .rcard .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
   .vacio { color: var(--muted); text-align: center; padding: 28px; }
+  button.star { background: none; border: none; color: #b0b5bd; font-size: 18px; line-height: 1; padding: 0 3px; margin-left: 4px; vertical-align: middle; }
+  button.star:hover { color: #e8a100; }
+  button.star.on { color: #e8a100; }
+  td.st { width: 28px; padding-right: 0; }
+  .kit { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px; }
+  .kit h3 { margin: 0 0 4px; font-size: 15px; }
+  .kit .nota { color: var(--muted); font-size: 12.5px; margin: 0 0 10px; line-height: 1.4; }
+  .kit details { border: 1px solid var(--line); border-radius: 6px; margin-bottom: 8px; padding: 6px 10px; }
+  .kit summary { cursor: pointer; font-weight: 600; }
+  .kit textarea { width: 100%; height: 230px; margin: 8px 0 6px; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; border: 1px solid #c9cfd6; border-radius: 6px; padding: 8px; resize: vertical; }
+  .kit .acciones { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .planbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+  .planbar .m { color: var(--muted); font-size: 12.5px; }
   #drawer { position: fixed; top: 0; right: 0; width: min(480px, 100%); height: 100%; background: #fff; border-left: 1px solid var(--line); box-shadow: -6px 0 20px rgba(0,0,0,.12); padding: 20px; overflow-y: auto; transform: translateX(105%); transition: transform .18s; z-index: 5; }
   #drawer.open { transform: none; }
   #drawer h2 { font-size: 17px; margin: 0 0 10px; padding-right: 30px; }
@@ -232,6 +245,9 @@ let D = null, ES_EJEMPLO = false;
 let F = null;   // filtros: se crean al cargar los datos
 let INCL_RM = false;   // «Recién salido»: incluir las funciones de la hoja de ruta ya lanzadas
 let CAL = null, CAL_DIA = null, CAL_ABIERTO = false;   // calendario: mes mostrado (AAAA-MM) y día seleccionado
+let PLAN = new Set((() => { try { return JSON.parse(localStorage.getItem("hr_plan") || "[]").map(String); } catch (e) { return []; } })());
+const guardarPlan = () => { try { localStorage.setItem("hr_plan", JSON.stringify([...PLAN])); } catch (e) {} };
+const estrella = (e) => `<button class="star${PLAN.has(String(e.id)) ? " on" : ""}" data-star="${esc(e.id)}" title="${PLAN.has(String(e.id)) ? "Quitar de Mi plan" : "Añadir a Mi plan"}" aria-label="Mi plan">${PLAN.has(String(e.id)) ? "★" : "☆"}</button>`;
 let VISTA = "resumen", SEL = null, SORT = { k: "modificado", d: -1 }, PAG = 0;
 const PAGE = 100;
 
@@ -422,10 +438,10 @@ function pintar() {
     [futuros("Preview"), "pasan a preview en 3 meses"], [futuros("GA"), "GA prevista en 3 meses"]]
     .map(([v, l]) => `<div class="kpi"><div class="n">${v}</div><div class="l">${l}</div></div>`).join("");
   pintarLateral();
-  const tabs = [["resumen", "Resumen"], ["proximos", "Próximos 3 meses"], ["reciente", "Recién salido"], ["planning", "Planning por Q"], ["linea", "Línea de tiempo"], ["calendario", "Calendario"], ["lista", "Listado"]];
+  const tabs = [["resumen", "Resumen"], ["miplan", "Mi plan" + (PLAN.size ? " (" + D.elementos.filter((e) => PLAN.has(String(e.id))).length + ")" : "")], ["proximos", "Próximos 3 meses"], ["reciente", "Recién salido"], ["planning", "Planning por Q"], ["linea", "Línea de tiempo"], ["calendario", "Calendario"], ["lista", "Listado"]];
   $("tabs").innerHTML = tabs.map(([k, t]) => `<button data-k="${k}" class="${k === VISTA ? "on" : ""}">${t}</button>`).join("");
   $("tabs").querySelectorAll("button").forEach((b) => (b.onclick = () => { VISTA = b.dataset.k; SEL = null; pintar(); }));
-  $("vista").innerHTML = VISTA === "resumen" ? vResumen(L) : VISTA === "proximos" ? vProximos(L) : VISTA === "reciente" ? vReciente(L) : VISTA === "planning" ? vPlanning(L) : VISTA === "linea" ? vLinea(L) : VISTA === "calendario" ? vCalendario(L) : vLista(L);
+  $("vista").innerHTML = VISTA === "resumen" ? vResumen(L) : VISTA === "miplan" ? vMiPlan() : VISTA === "proximos" ? vProximos(L) : VISTA === "reciente" ? vReciente(L) : VISTA === "planning" ? vPlanning(L) : VISTA === "linea" ? vLinea(L) : VISTA === "calendario" ? vCalendario(L) : vLista(L);
   enlazar();
   const fu = (D.fuentes || []).map((f) => `<span style="color:${f.ok ? "inherit" : "#b3261b"}" title="${esc(f.error || "")}">${f.ok ? "✓" : "✗"} ${esc(f.nombre)} (${f.n})</span>`).join(" · ");
   $("fuentes").innerHTML = fu ? "Fuentes: " + fu : "";
@@ -443,7 +459,7 @@ function filaEv(e, v) {
   return `<div class="ev" data-id="${esc(e.id)}">
     <div>${chipEv(v)}</div>
     <div><div class="t">${esc(e.titulo)}</div><div class="m">${esc(e._p)}${e.productos && e.productos.length > 1 ? " +" + (e.productos.length - 1) : ""}</div></div>
-    <div>${chipEstado(e)}</div></div>`;
+    <div>${chipEstado(e)}${estrella(e)}</div></div>`;
 }
 
 function vProximos(L) {
@@ -487,7 +503,7 @@ function vReciente(L) {
   R.forEach((e) => {
     const m = fechaEvento(e).slice(0, 7);
     if (m !== mes) { mes = m; h += `<h3 class="mes">${fmLargo(m)} <small>${R.filter((x) => fechaEvento(x).slice(0, 7) === m).length} publicadas</small></h3>`; }
-    h += `<div class="ev" data-id="${esc(e.id)}"><div>${chipNov(e)}</div><div><div class="t">${esc(e.titulo)}</div><div class="m">${esc(e._p)} · ${esc(e.fuente || "")} · ${esc(etiquetaFecha(e))}</div></div><div>${e.etiqueta ? `<span class="chip d">${esc(e.etiqueta)}</span>` : ""}</div></div>`;
+    h += `<div class="ev" data-id="${esc(e.id)}"><div>${chipNov(e)}</div><div><div class="t">${esc(e.titulo)}</div><div class="m">${esc(e._p)} · ${esc(e.fuente || "")} · ${esc(etiquetaFecha(e))}</div></div><div>${e.etiqueta ? `<span class="chip d">${esc(e.etiqueta)}</span>` : ""}${estrella(e)}</div></div>`;
   });
   return h;
 }
@@ -533,7 +549,7 @@ function filaPlan(x) {
   const e = x.e, prev = e.preview_mes === x.mes && (REFQ === "preview" || !e.ga_mes), aprox = (e[prev ? "preview_precision" : "ga_precision"] || "mes") !== "mes" ? "~" : "";
   return `<div class="ev" data-id="${esc(e.id)}"><div><span class="chip ${prev ? "p" : "g"}">${aprox}${prev ? "Prev" : "GA"} ${MES[+x.mes.slice(5) - 1]}</span></div>
     <div><div class="t">${esc(e.titulo)}</div><div class="m">${esc(e._p)} · ${e.preview_mes ? "preview " + fm(e.preview_mes) + " · " : ""}${e.ga_mes ? "GA " + fm(e.ga_mes) + " · " : ""}preparar desde ${fm(x.inicio)}</div></div>
-    <div>${x.ya ? '<span class="chip p">Preparar ya</span> ' : ""}${chipEstado(e)}</div></div>`;
+    <div>${x.ya ? '<span class="chip p">Preparar ya</span> ' : ""}${chipEstado(e)}${estrella(e)}</div></div>`;
 }
 function gantt(resto) {
   const N = RANGO, meses = Array.from({ length: N }, (_, i) => addM(M0, i));
@@ -625,7 +641,7 @@ function vPlanning(L) {
 /* ---------- calendario ---------- */
 const MES_LARGO = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 function filaNov(e) {
-  return `<div class="ev" data-id="${esc(e.id)}"><div>${chipNov(e)}</div><div><div class="t">${esc(e.titulo)}</div><div class="m">${esc(e._p)} · ${esc(e.fuente || "")} · ${esc(etiquetaFecha(e))}</div></div><div>${e.etiqueta ? `<span class="chip d">${esc(e.etiqueta)}</span>` : ""}</div></div>`;
+  return `<div class="ev" data-id="${esc(e.id)}"><div>${chipNov(e)}</div><div><div class="t">${esc(e.titulo)}</div><div class="m">${esc(e._p)} · ${esc(e.fuente || "")} · ${esc(etiquetaFecha(e))}</div></div><div>${e.etiqueta ? `<span class="chip d">${esc(e.etiqueta)}</span>` : ""}${estrella(e)}</div></div>`;
 }
 function vCalendario(L) {
   const ym = CAL || M0;
@@ -699,9 +715,9 @@ function vLista(L) {
   const S = L.slice().sort((a, b) => (v(a) < v(b) ? -d : v(a) > v(b) ? d : 0));
   const pags = Math.max(1, Math.ceil(S.length / PAGE)); if (PAG >= pags) PAG = pags - 1;
   const th = (key, t) => `<th class="s" data-k="${key}">${t}${SORT.k === key ? (SORT.d > 0 ? " ▲" : " ▼") : ""}</th>`;
-  let h = '<div class="card"><table><thead><tr>' + th("titulo", "Título") + th("producto", "Producto") + th("fuente", "Fuente") + th("estado", "Estado") + th("preview", "Preview") + th("ga", "GA prevista") + th("modificado", "Modificado") + "</tr></thead><tbody>";
+  let h = '<div class="card"><table><thead><tr><th></th>' + th("titulo", "Título") + th("producto", "Producto") + th("fuente", "Fuente") + th("estado", "Estado") + th("preview", "Preview") + th("ga", "GA prevista") + th("modificado", "Modificado") + "</tr></thead><tbody>";
   S.slice(PAG * PAGE, PAG * PAGE + PAGE).forEach((e) => {
-    h += `<tr class="cl" data-id="${esc(e.id)}"><td>${esc(e.titulo)}</td><td>${esc(e._p)}</td><td>${esc(e.fuente || "")}</td><td>${chipEstado(e)}</td><td>${esc(e.preview_mes ? fm(e.preview_mes) : e.preview || "")}</td><td>${esc(e.ga_mes ? fm(e.ga_mes) : e.ga || "")}</td><td>${esc(e.modificado)}</td></tr>`;
+    h += `<tr class="cl" data-id="${esc(e.id)}"><td class="st">${estrella(e)}</td><td>${esc(e.titulo)}</td><td>${esc(e._p)}</td><td>${esc(e.fuente || "")}</td><td>${chipEstado(e)}</td><td>${esc(e.preview_mes ? fm(e.preview_mes) : e.preview || "")}</td><td>${esc(e.ga_mes ? fm(e.ga_mes) : e.ga || "")}</td><td>${esc(e.modificado)}</td></tr>`;
   });
   h += "</tbody></table>" + (S.length ? "" : '<div class="vacio">Sin resultados con estos filtros.</div>') +
     `<div class="pager"><button class="sec" id="pa"${PAG === 0 ? " disabled" : ""}>←</button> Página ${PAG + 1} de ${pags} (${S.length} elementos) <button class="sec" id="ps"${PAG >= pags - 1 ? " disabled" : ""}>→</button></div></div>`;
@@ -716,12 +732,131 @@ function enlazar() {
   document.querySelectorAll("#vista .dia[data-d]").forEach((el) => (el.onclick = () => { CAL_DIA = CAL_DIA === el.dataset.d ? null : el.dataset.d; pintar(); }));
   document.querySelectorAll("#vista details.prev").forEach((el) => (el.ontoggle = () => { CAL_ABIERTO = el.open; }));
   if ($("calPrev")) { $("calPrev").onclick = () => { CAL = addM(CAL || M0, -1); CAL_DIA = null; pintar(); }; $("calNext").onclick = () => { CAL = addM(CAL || M0, 1); CAL_DIA = null; pintar(); }; $("calHoy").onclick = () => { CAL = null; CAL_DIA = null; pintar(); }; }
+  document.querySelectorAll("#vista [data-star]").forEach((b) => (b.onclick = (ev) => { ev.stopPropagation(); alternarPlan(b.dataset.star); }));
+  if ($("planCopiar")) $("planCopiar").onclick = (ev) => copiar(textoPlan(), ev.target);
   document.querySelectorAll("#vista [data-ir]").forEach((b) => (b.onclick = () => { VISTA = b.dataset.ir; SEL = null; pintar(); }));
   if ($("pvG")) { $("pvG").onclick = () => { PLAN_VISTA = "gantt"; guardado("hr_pv", "gantt"); pintar(); }; $("pvL").onclick = () => { PLAN_VISTA = "lista"; guardado("hr_pv", "lista"); pintar(); }; }
   if ($("rangoSel")) $("rangoSel").onchange = (ev) => { RANGO = +ev.target.value; guardado("hr_rango", String(RANGO)); pintar(); };
   if ($("leadSel")) { $("leadSel").onchange = (ev) => { LEAD = +ev.target.value; guardado("hr_lead", String(LEAD)); pintar(); }; $("refSel").onchange = (ev) => { REFQ = ev.target.value; guardado("hr_ref", REFQ); pintar(); }; }
   if ($("inclRM")) $("inclRM").onchange = (ev) => { INCL_RM = ev.target.checked; pintar(); };
   if ($("pa")) { $("pa").onclick = () => { PAG--; pintar(); }; $("ps").onclick = () => { PAG++; pintar(); }; }
+}
+
+/* ---------- Mi plan y kit de preparación ---------- */
+function alternarPlan(id) {
+  id = String(id);
+  if (PLAN.has(id)) PLAN.delete(id); else PLAN.add(id);
+  guardarPlan(); pintar();
+  const d = $("dstar"); if (d && d.dataset.id === id) { const on = PLAN.has(id); d.classList.toggle("on", on); d.textContent = on ? "★" : "☆"; d.title = on ? "Quitar de Mi plan" : "Añadir a Mi plan"; }
+}
+function xPlan(e) {   // fechas de referencia y comienzo de la preparación
+  const mes = REFQ === "preview" ? (e.preview_mes || e.ga_mes) : (e.ga_mes || e.preview_mes);
+  return mes ? { e, mes, inicio: addM(mes, -LEAD), ya: addM(mes, -LEAD) <= M0 && mes >= M0 } : null;
+}
+function planOrdenado() {
+  const orden = (e) => { const x = xPlan(e); return x ? x.inicio : "9999-99"; };
+  return D.elementos.filter((e) => PLAN.has(String(e.id))).sort((a, b) => orden(a).localeCompare(orden(b)) || a.titulo.localeCompare(b.titulo));
+}
+function textoPlan() {
+  return "Funciones de Microsoft que preparar (fechas previstas por Microsoft, pueden cambiar):\n" + planOrdenado().map((e) => {
+    const x = xPlan(e);
+    return "- " + e.titulo + " (" + e._p + ")" + (e.preview_mes ? " · preview " + fm(e.preview_mes) : "") + (e.ga_mes ? " · GA " + fm(e.ga_mes) : "") + (x ? " · preparar desde " + fm(x.inicio) : "");
+  }).join("\n");
+}
+function vMiPlan() {
+  const S = planOrdenado(), perdidas = PLAN.size - S.length;
+  if (!S.length) return '<div class="vacio card">Todavía no has marcado nada. Pulsa la ☆ de una función (en cualquier vista) para añadirla a tu plan. Desde su ficha podrás preparar el kit.</div>';
+  let h = `<div class="planbar"><button class="sec" id="planCopiar">Copiar mi plan como lista</button><span class="m">${S.length} ${S.length === 1 ? "función" : "funciones"}, ordenadas por cuándo toca empezar a prepararlas (${LEAD ? LEAD + " " + (LEAD === 1 ? "mes" : "meses") + " antes" : "sin margen"} de ${REFQ === "preview" ? "su paso a preview" : "su GA"}). Mi plan no depende de los filtros.</span></div>`;
+  h += S.map((e) => { const x = xPlan(e); return x ? filaPlan(x) : filaNov(e); }).join("");
+  h += `<div class="aviso">Tu plan se guarda solo en este navegador. Si cambias de equipo o navegador no se traslada: usa «Copiar mi plan como lista» para llevártelo.${perdidas > 0 ? ` ${perdidas} función(es) marcadas ya no aparecen en los datos.` : ""}</div>`;
+  return h;
+}
+
+async function copiar(txt, btn) {
+  try { await navigator.clipboard.writeText(txt); }
+  catch (e) { const t = document.createElement("textarea"); t.value = txt; document.body.appendChild(t); t.select(); try { document.execCommand("copy"); } catch (_) {} t.remove(); }
+  if (btn) { const o = btn.dataset.o || btn.textContent; btn.dataset.o = o; btn.textContent = "Copiado ✓"; setTimeout(() => (btn.textContent = o), 1600); }
+}
+
+let KIT_ACTUAL = [];
+function fichaTexto(e) {
+  const x = xPlan(e), l = (a) => ((a || []).length ? a.join(", ") : "no indicado");
+  const url = [urlSegura(e.enlace), urlSegura(e.mas_info)].filter(Boolean);
+  return [
+    "FICHA PÚBLICA DE LA FUNCIÓN (datos públicos de Microsoft, leídos el " + hoyISO() + ")",
+    "- Título: " + e.titulo,
+    "- Producto(s): " + l(e.productos),
+    "- Estado: " + estado(e.estado) + (e.fuente ? " · fuente: " + e.fuente : ""),
+    e._tipo === "roadmap" ? "- Preview prevista: " + (e.preview || "sin fecha") + " · GA prevista: " + (e.ga || "sin fecha") + " (fechas previstas por Microsoft, pueden cambiar)" : "- Fecha: " + etiquetaFecha(e),
+    x ? "- Margen de preparación elegido: " + LEAD + " mes(es) → empezar a preparar desde " + fm(x.inicio) : "",
+    "- Nubes: " + l(e.nubes) + " · Plataformas: " + l(e.plataformas),
+    "- Descripción publicada: " + (e.descripcion || "sin descripción"),
+    "- Enlaces: " + (url.length ? url.join(" , ") : "no indicados"),
+  ].filter(Boolean).join("\n");
+}
+function kitPrompts(e) {
+  const f = fichaTexto(e);
+  const regla = "Reglas: usa solo información verificable; no inventes licencias, requisitos ni fechas; las fechas de Microsoft son previstas y pueden cambiar, no las presentes como compromiso; si algo no se sabe, dilo.";
+  return [
+    { t: "1 · Investigar la función", txt:
+`Actúa como consultor técnico senior de Microsoft 365 y ciberseguridad. Investiga esta función en fuentes oficiales (Microsoft Learn, Tech Community, Message Center, hoja de ruta) y devuélveme una ficha técnica.
+
+${f}
+
+Estructura de la ficha:
+1. Qué es y qué problema resuelve (3-4 líneas).
+2. Licencias o SKU necesarios (indica si es confirmado o no).
+3. Prerrequisitos técnicos y dependencias.
+4. Qué cambia para usuarios y para IT; comportamiento por defecto.
+5. Limitaciones conocidas y riesgos.
+6. Cómo prepararse antes de la fecha prevista (checklist).
+7. Fuentes: enlace por cada afirmación importante.
+8. Qué no se sabe todavía y hay que verificar.
+
+${regla}` },
+    { t: "2 · Proponer un alcance de servicio", txt:
+`Actúa como consultor de preventa senior. Con la ficha técnica de abajo, propón un alcance de servicio para preparar y adoptar esta función en un cliente tipo.
+
+${f}
+
+Contexto del cliente tipo (rellena tú): [PERFIL_CLIENTE] · [Nº_USUARIOS] · [LICENCIA_ACTUAL] · [OBJETIVO_DE_NEGOCIO]
+
+Entrégame: objetivos; fases y actividades (valoración, piloto, despliegue, adopción); entregables; esfuerzo orientativo en rangos; supuestos; exclusiones; riesgos y dependencias; criterios de aceptación; y qué preguntas debo hacer al cliente para cerrar el alcance. Si falta información, pregúntamela antes de proponer.
+
+${regla}` },
+    { t: "3 · Correo interno para mover la iniciativa", txt:
+`Redacta un correo interno, profesional y directo, para mover esta iniciativa.
+
+${f}
+
+Destinatario: [DESTINATARIO_Y_ROL]
+Decisión que quiero conseguir: [DECISIÓN: p. ej. aprobar un piloto / reservar tiempo / crear una oferta]
+Para cuándo la necesito: [FECHA_LÍMITE]
+
+Estructura: asunto claro; primera frase con la decisión que pido; por qué ahora (fecha prevista y margen de preparación); qué significa para nuestros clientes; qué necesito de esa persona; riesgo de no hacer nada. Máximo 150 palabras. Dame dos versiones: una corta y una algo más detallada.
+
+${regla}` },
+    { t: "4 · One-pager de marketing", txt:
+`Redacta un one-pager de una página para presentar esta novedad a clientes.
+
+${f}
+
+Audiencia: [SEGMENTO_DE_CLIENTE]
+Nuestra oferta: [OFERTA_O_SERVICIO]
+Llamada a la acción: [SIGUIENTE_PASO]
+Tono y marca: [TONO_Y_GUÍA_DE_MARCA]
+
+Estructura: titular; el problema del cliente; qué cambia y cuándo (indicando que la fecha es prevista); beneficios concretos; cómo le ayudamos a prepararse; siguiente paso. Sin promesas de fecha ni de funcionalidades no confirmadas.
+
+${regla}` },
+  ];
+}
+function bloqueKit(e) {
+  KIT_ACTUAL = kitPrompts(e);
+  return `<div class="kit"><h3>Kit de preparación</h3>
+    <p class="nota">Pega cada prompt en <b>Copilot o Gemini de la empresa</b>. Los <b>[MARCADORES]</b> (cliente, oferta, destinatario…) se rellenan allí; no los completes en Claude ni pegues aquí datos de clientes. Empieza por el 1 y usa su resultado en los demás.</p>
+    ${KIT_ACTUAL.map((k, i) => `<details><summary>${esc(k.t)}</summary><textarea readonly spellcheck="false">${esc(k.txt)}</textarea><button class="sec" data-kc="${i}">Copiar</button></details>`).join("")}
+    <div class="acciones"><button data-kc="todos">Copiar los 4 prompts</button></div></div>`;
 }
 
 /* ---------- detalle ---------- */
@@ -731,7 +866,7 @@ function detalle(id) {
   const l1 = urlSegura(e.enlace), l2 = urlSegura(e.mas_info);
   $("drawer").innerHTML = `<button class="x" id="dx" aria-label="Cerrar">×</button>
     <h2>${esc(e.titulo)}</h2>
-    <div>${chipEstado(e)} ${e._ev.map(chipEv).join(" ")}</div>
+    <div><button class="star${PLAN.has(String(e.id)) ? " on" : ""}" id="dstar" data-id="${esc(e.id)}" title="${PLAN.has(String(e.id)) ? "Quitar de Mi plan" : "Añadir a Mi plan"}" style="margin:0 6px 0 0">${PLAN.has(String(e.id)) ? "★" : "☆"}</button>${chipEstado(e)} ${e._ev.map(chipEv).join(" ")}</div>
     <p class="d">${esc(e.descripcion) || "Sin descripción."}</p>
     <dl>
       <dt>Fuente</dt><dd>${esc(e.fuente || "Hoja de ruta M365")}${e.etiqueta ? " · " + esc(e.etiqueta) : ""}</dd>
@@ -744,8 +879,10 @@ function detalle(id) {
       <dt>Creada</dt><dd>${esc(e.creado) || "—"}</dd>
       <dt>Modificada</dt><dd>${esc(e.modificado) || "—"}</dd>
     </dl>
-    <p>${l1 ? `<a href="${esc(l1)}" target="_blank" rel="noopener noreferrer">${e._tipo === "roadmap" ? "Ver en la hoja de ruta de Microsoft" : "Abrir la fuente en Microsoft"}</a>` : ""}${l1 && l2 ? "<br>" : ""}${l2 ? `<a href="${esc(l2)}" target="_blank" rel="noopener noreferrer">Más información (documentación)</a>` : ""}</p>`;
+    <p>${l1 ? `<a href="${esc(l1)}" target="_blank" rel="noopener noreferrer">${e._tipo === "roadmap" ? "Ver en la hoja de ruta de Microsoft" : "Abrir la fuente en Microsoft"}</a>` : ""}${l1 && l2 ? "<br>" : ""}${l2 ? `<a href="${esc(l2)}" target="_blank" rel="noopener noreferrer">Más información (documentación)</a>` : ""}</p>${bloqueKit(e)}`;
   $("drawer").classList.add("open");
+  $("dstar").onclick = () => alternarPlan(e.id);
+  $("drawer").querySelectorAll("[data-kc]").forEach((b) => (b.onclick = () => copiar(b.dataset.kc === "todos" ? KIT_ACTUAL.map((k) => "=== " + k.t + " ===\n" + k.txt).join("\n\n\n") : KIT_ACTUAL[+b.dataset.kc].txt, b)));
   $("dx").onclick = () => $("drawer").classList.remove("open");
 }
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") $("drawer").classList.remove("open"); });
