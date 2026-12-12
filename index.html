@@ -121,6 +121,31 @@
   .plan-ctl select { padding: 6px 8px; border: 1px solid #c9cfd6; border-radius: 6px; background: #fff; color: var(--ink); font: inherit; }
   .resumen { color: var(--muted); font-size: 12.5px; margin: -2px 0 8px; }
   .kpis.mini { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+  .gantt { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: #fff; margin-bottom: 14px; }
+  .gantt .gh, .gantt .gr, .gantt .gg { display: flex; align-items: stretch; }
+  .gantt .gl { width: 270px; flex: none; position: sticky; left: 0; z-index: 2; background: #fff; padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; line-height: 26px; border-right: 1px solid var(--line); }
+  .gantt .gp { flex: 1; position: relative; height: 26px; background-image: repeating-linear-gradient(90deg, #eef0f3 0 1px, transparent 1px calc(100% / var(--n))); }
+  .gantt .gh .gp { height: 46px; background-image: none; border-bottom: 1px solid var(--line); }
+  .gantt .gh .gl { background: #f6f8fa; }
+  .gantt .gq, .gantt .gm { position: absolute; text-align: center; font-size: 11.5px; color: var(--muted); border-left: 1px solid var(--line); overflow: hidden; }
+  .gantt .gq { top: 0; height: 22px; line-height: 22px; font-weight: 600; color: var(--ink); background: #f6f8fa; }
+  .gantt .gm { top: 22px; height: 22px; line-height: 22px; }
+  .gantt .gg { background: #f3f6fa; border-top: 1px solid var(--line); }
+  .gantt .gg .gl { background: #f3f6fa; font-weight: 600; }
+  .gantt .gg .gp { background-image: none; }
+  .gantt .gr { cursor: pointer; border-top: 1px solid #f1f3f5; }
+  .gantt .gr:hover .gl, .gantt .gr:hover .gp { background-color: #f3f8ff; }
+  .gantt .gr:hover .gl { background: #f3f8ff; }
+  .gb { position: absolute; top: 6px; height: 14px; border-radius: 3px; }
+  .gb.prep { background: #ffd993; border: 1px solid #e0a63a; top: 8px; height: 10px; border-radius: 2px; }
+  .gb.ga { background: var(--ga); }
+  .gb.pv { background: var(--prev); }
+  .gb.ap { background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.45) 0 3px, transparent 3px 6px); }
+  .gd { position: absolute; top: 8px; width: 9px; height: 9px; background: var(--prev); transform: translateX(-50%) rotate(45deg); }
+  .ghoy { position: absolute; top: 0; bottom: 0; width: 2px; background: #d33; z-index: 1; pointer-events: none; }
+  .gleyenda { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin: 6px 0 14px; align-items: center; }
+  .gleyenda i { display: inline-block; vertical-align: middle; margin-right: 4px; }
+  .seg { display: inline-flex; gap: 0; } .seg button { border-radius: 0; } .seg button:first-child { border-radius: 6px 0 0 6px; } .seg button:last-child { border-radius: 0 6px 6px 0; }
   .vacio { color: var(--muted); text-align: center; padding: 28px; }
   #drawer { position: fixed; top: 0; right: 0; width: min(480px, 100%); height: 100%; background: #fff; border-left: 1px solid var(--line); box-shadow: -6px 0 20px rgba(0,0,0,.12); padding: 20px; overflow-y: auto; transform: translateX(105%); transition: transform .18s; z-index: 5; }
   #drawer.open { transform: none; }
@@ -262,6 +287,8 @@ const REFRESCO_MIN = 10;
 let URL_DATOS = "", ULTIMA = null, TIMER = null, OCUPADO = false;
 const guardado = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ""; localStorage.setItem(k, v); } catch (e) { return ""; } return ""; };
 let LEAD = guardado("hr_lead") !== "" && [0, 1, 2, 3, 4, 6].includes(+guardado("hr_lead")) ? +guardado("hr_lead") : 2;   // meses de preparación antes de la fecha de referencia
+let PLAN_VISTA = guardado("hr_pv") === "lista" ? "lista" : "gantt";
+let RANGO = [12, 18, 24].includes(+guardado("hr_rango")) ? +guardado("hr_rango") : 12;   // meses visibles en el Gantt
 let REFQ = guardado("hr_ref") === "preview" ? "preview" : "ga";
 const hhmm = (d) => d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
 function estadoRed(ok, texto) { const el = $("estadoRed"); el.className = "red " + (ok ? "ok" : "mal"); el.textContent = texto; }
@@ -468,6 +495,49 @@ function filaPlan(x) {
     <div><div class="t">${esc(e.titulo)}</div><div class="m">${esc(e._p)} · preparar desde ${fm(x.inicio)}</div></div>
     <div>${x.ya ? '<span class="chip p">Preparar ya</span> ' : ""}${chipEstado(e)}</div></div>`;
 }
+function gantt(resto) {
+  const N = RANGO, meses = Array.from({ length: N }, (_, i) => addM(M0, i));
+  const pct = (i) => (i / N * 100).toFixed(3) + "%", w1 = (100 / N).toFixed(3) + "%";
+  const idx = (ym) => (+ym.slice(0, 4) - +M0.slice(0, 4)) * 12 + (+ym.slice(5) - +M0.slice(5));
+  const dentro = resto.filter((x) => idx(x.mes) < N), fuera = resto.length - dentro.length;
+  let qh = "", i0 = 0;
+  for (let i = 1; i <= N; i++) if (i === N || qDe(meses[i]) !== qDe(meses[i - 1])) { qh += `<div class="gq" style="left:${pct(i0)};width:${((i - i0) / N * 100).toFixed(3)}%">${qDe(meses[i0])}</div>`; i0 = i; }
+  const mh = meses.map((m, i) => `<div class="gm" style="left:${pct(i)};width:${w1}">${MES[+m.slice(5) - 1]}</div>`).join("");
+  const diasMes = new Date(HOY.getFullYear(), HOY.getMonth() + 1, 0).getDate();
+  const hoy = `<span class="ghoy" style="left:${(((HOY.getDate() - 1) / diasMes) / N * 100).toFixed(3)}%"></span>`;
+  const barras = (x) => {
+    const i = idx(x.mes), ini = Math.max(0, i - LEAD), prev = REFQ === "preview";
+    const aprox = (x.e[prev ? "preview_precision" : "ga_precision"] || "mes") !== "mes";
+    let b = "";
+    if (LEAD > 0 && i > 0) b += `<span class="gb prep" style="left:${pct(ini)};width:${((i - ini) / N * 100).toFixed(3)}%"></span>`;
+    b += `<span class="gb ${prev ? "pv" : "ga"}${aprox ? " ap" : ""}" style="left:${pct(i)};width:${w1}"></span>`;
+    if (!prev && x.e.preview_mes) { const j = idx(x.e.preview_mes); if (j >= 0 && j < N && j !== i) b += `<span class="gd" style="left:calc(${pct(j)} + ${(100 / N / 2).toFixed(3)}%)"></span>`; }
+    return b;
+  };
+  const grupos = {}; dentro.forEach((x) => { (grupos[x.e._p] = grupos[x.e._p] || []).push(x); });
+  const orden = Object.entries(grupos).sort((a, b) => b[1].length - a[1].length);
+  const MAXG = 10, MAXF = 20;
+  let filas = "";
+  orden.slice(0, MAXG).forEach(([prod, xs]) => {
+    xs.sort((a, b) => a.mes.localeCompare(b.mes) || a.e.titulo.localeCompare(b.e.titulo));
+    filas += `<div class="gg"><div class="gl">${esc(prod)} · ${xs.length}</div><div class="gp"></div></div>`;
+    xs.slice(0, MAXF).forEach((x) => {
+      filas += `<div class="gr" data-id="${esc(x.e.id)}" title="${esc(x.e.titulo)} · ${REFQ === "preview" ? "preview" : "GA"} ${fm(x.mes)} · preparar desde ${fm(x.inicio)}"><div class="gl">${x.ya ? "● " : ""}${esc(x.e.titulo)}</div><div class="gp">${barras(x)}${hoy}</div></div>`;
+    });
+    if (xs.length > MAXF) filas += `<div class="gg"><div class="gl" style="font-weight:400;color:var(--muted)">…y ${xs.length - MAXF} más de ${esc(prod)}</div><div class="gp"></div></div>`;
+  });
+  let h = `<div class="gleyenda"><span><i style="width:22px;height:10px;background:#ffd993;border:1px solid #e0a63a"></i>tiempo de preparación</span>
+    <span><i style="width:22px;height:14px;background:${REFQ === "preview" ? "var(--prev)" : "var(--ga)"}"></i>${REFQ === "preview" ? "mes de paso a preview" : "mes de disponibilidad (GA)"}</span>
+    ${REFQ === "ga" ? '<span><i style="width:9px;height:9px;background:var(--prev);transform:rotate(45deg)"></i>paso a preview</span>' : ""}
+    <span><i style="width:2px;height:14px;background:#d33"></i>hoy</span><span>● ya en ventana de preparación</span><span>rayado = solo se sabe el trimestre</span></div>`;
+  h += `<div class="gantt"><div style="min-width:${270 + N * 46}px;--n:${N}"><div class="gh"><div class="gl"></div><div class="gp">${qh}${mh}</div></div>${filas}</div></div>`;
+  const extra = [];
+  if (orden.length > MAXG) extra.push(`${orden.length - MAXG} productos más (usa los filtros de la barra lateral)`);
+  if (fuera) extra.push(`${fuera} funciones con fecha posterior a los ${N} meses mostrados`);
+  if (extra.length) h += `<div class="vacio">${extra.join(" · ")}.</div>`;
+  return h;
+}
+
 function vPlanning(L) {
   const campo = REFQ === "preview" ? "preview_mes" : "ga_mes", Q0 = qDe(M0);
   const info = L.filter((e) => e._tipo === "roadmap" && !e._pasado && e[campo]).map((e) => {
@@ -485,10 +555,13 @@ function vPlanning(L) {
   h += `<div class="kpis mini"><div class="kpi"><div class="n">${ya}</div><div class="l">en ventana de preparación ahora</div></div>
     <div class="kpi"><div class="n">${prox}</div><div class="l">empiezan a prepararse el mes que viene</div></div>
     <div class="kpi"><div class="n">${resto.length}</div><div class="l">con fecha prevista en los próximos trimestres</div></div></div>`;
+  h += `<div class="plan-ctl"><div class="seg"><button class="${PLAN_VISTA === "gantt" ? "" : "sec"}" id="pvG">Gantt</button><button class="${PLAN_VISTA === "lista" ? "" : "sec"}" id="pvL">Lista por Q</button></div>
+    ${PLAN_VISTA === "gantt" ? `<label>Meses visibles<select id="rangoSel">${opt(12, "12 meses", RANGO)}${opt(18, "18 meses", RANGO)}${opt(24, "24 meses", RANGO)}</select></label>` : ""}</div>`;
   if (atras.length) {
     h += `<details class="prev"><summary>Fecha ya pasada y sin lanzar <small>${atras.length} funciones: Microsoft no ha actualizado su fecha</small></summary>${atras.slice(0, 25).map(filaPlan).join("")}${atras.length > 25 ? `<div class="vacio">…y ${atras.length - 25} más. Mira el Listado.</div>` : ""}</details>`;
   }
-  qs.forEach((q) => {
+  if (PLAN_VISTA === "gantt") h += gantt(resto);
+  else qs.forEach((q) => {
     const xs = resto.filter((x) => x.q === q).sort((a, b) => a.mes.localeCompare(b.mes) || a.e._p.localeCompare(b.e._p) || a.e.titulo.localeCompare(b.e.titulo));
     const porProd = {}; xs.forEach((x) => { porProd[x.e._p] = (porProd[x.e._p] || 0) + 1; });
     const top = Object.entries(porProd).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([p, n]) => `${esc(p)} ${n}`).join(" · ");
@@ -497,7 +570,7 @@ function vPlanning(L) {
     h += `<div class="resumen">${top}</div>` + xs.slice(0, 30).map(filaPlan).join("");
     if (xs.length > 30) h += `<details class="prev"><summary>Ver las ${xs.length - 30} restantes de ${q}</summary>${xs.slice(30).map(filaPlan).join("")}</details>`;
   });
-  if (despues) h += `<div class="vacio">Y ${despues} funciones más con fecha posterior a ${qs[4]}. Están en el Listado.</div>`;
+  if (despues && PLAN_VISTA !== "gantt") h += `<div class="vacio">Y ${despues} funciones más con fecha posterior a ${qs[4]}. Están en el Listado.</div>`;
   h += `<div class="aviso">La referencia es el mes que Microsoft publica (previsto, puede cambiar). «Preparar desde» es esa fecha menos el tiempo que elijas. Las fechas solo por trimestre (~) se cuentan en el primer mes. El filtro de la barra lateral decide qué productos entran.</div>`;
   return h;
 }
@@ -589,13 +662,15 @@ function vLista(L) {
 }
 
 function enlazar() {
-  document.querySelectorAll("#vista .ev, #vista tr.cl").forEach((el) => (el.onclick = () => detalle(el.dataset.id)));
+  document.querySelectorAll("#vista .ev, #vista tr.cl, #vista .gr").forEach((el) => (el.onclick = () => detalle(el.dataset.id)));
   document.querySelectorAll("#vista .cell").forEach((el) => (el.onclick = () => { SEL = { p: el.dataset.p, m: el.dataset.m }; pintar(); }));
   document.querySelectorAll("#vista th.s").forEach((el) => (el.onclick = () => { SORT = { k: el.dataset.k, d: SORT.k === el.dataset.k ? -SORT.d : 1 }; PAG = 0; pintar(); }));
   document.querySelectorAll("#vista .ci").forEach((el) => (el.onclick = (ev) => { ev.stopPropagation(); detalle(el.dataset.id); }));
   document.querySelectorAll("#vista .dia[data-d]").forEach((el) => (el.onclick = () => { CAL_DIA = CAL_DIA === el.dataset.d ? null : el.dataset.d; pintar(); }));
   document.querySelectorAll("#vista details.prev").forEach((el) => (el.ontoggle = () => { CAL_ABIERTO = el.open; }));
   if ($("calPrev")) { $("calPrev").onclick = () => { CAL = addM(CAL || M0, -1); CAL_DIA = null; pintar(); }; $("calNext").onclick = () => { CAL = addM(CAL || M0, 1); CAL_DIA = null; pintar(); }; $("calHoy").onclick = () => { CAL = null; CAL_DIA = null; pintar(); }; }
+  if ($("pvG")) { $("pvG").onclick = () => { PLAN_VISTA = "gantt"; guardado("hr_pv", "gantt"); pintar(); }; $("pvL").onclick = () => { PLAN_VISTA = "lista"; guardado("hr_pv", "lista"); pintar(); }; }
+  if ($("rangoSel")) $("rangoSel").onchange = (ev) => { RANGO = +ev.target.value; guardado("hr_rango", String(RANGO)); pintar(); };
   if ($("leadSel")) { $("leadSel").onchange = (ev) => { LEAD = +ev.target.value; guardado("hr_lead", String(LEAD)); pintar(); }; $("refSel").onchange = (ev) => { REFQ = ev.target.value; guardado("hr_ref", REFQ); pintar(); }; }
   if ($("inclRM")) $("inclRM").onchange = (ev) => { INCL_RM = ev.target.checked; pintar(); };
   if ($("pa")) { $("pa").onclick = () => { PAG--; pintar(); }; $("ps").onclick = () => { PAG++; pintar(); }; }
