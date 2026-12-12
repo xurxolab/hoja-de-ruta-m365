@@ -15,20 +15,25 @@ concurrency:
 jobs:
   actualizar:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
       - name: Descargar y normalizar
         run: python3 actualizar.py
 
+      - name: Vulnerabilidades (MSRC y CISA KEV)
+        continue-on-error: true      # si falla, la hoja de ruta se guarda igualmente
+        run: python3 actualizar_vulnerabilidades.py
+
       - name: Guardar si hay cambios
         run: |
           git config user.name "hoja-de-ruta-bot"
           git config user.email "hoja-de-ruta-bot@users.noreply.github.com"
           git add hoja_de_ruta.json
+          if [ -f vulnerabilidades.json ]; then git add vulnerabilidades.json; fi
           if ! git diff --cached --quiet; then
-            git commit -m "Actualización de la hoja de ruta"
+            git commit -m "Actualización de la hoja de ruta y las vulnerabilidades"
             git pull --rebase origin "${GITHUB_REF_NAME}"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi

@@ -170,6 +170,16 @@
   .kit .acciones { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
   .planbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
   .planbar .m { color: var(--muted); font-size: 12.5px; }
+  td.nw { white-space: nowrap; }
+  .chip.r { background: #fde8e8; color: #b3261b; }
+  .chip.k { background: #f1e4fb; color: #6a2c91; }
+  .modos { display: flex; gap: 8px; margin: 0 0 14px; }
+  .modos button { background: #fff; color: var(--accent); border: 1px solid #c9d6e6; border-radius: 18px; padding: 6px 18px; font-weight: 600; }
+  .modos button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .rv .rcard .ev { grid-template-columns: 84px 1fr; }
+  table.mini { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.mini th { text-align: left; color: var(--muted); font-weight: 600; padding: 3px 4px; }
+  table.mini td { padding: 5px 4px; border-top: 1px solid var(--line); }
   #drawer { position: fixed; top: 0; right: 0; width: min(480px, 100%); height: 100%; background: #fff; border-left: 1px solid var(--line); box-shadow: -6px 0 20px rgba(0,0,0,.12); padding: 20px; overflow-y: auto; transform: translateX(105%); transition: transform .18s; z-index: 5; }
   #drawer.open { transform: none; }
   #drawer h2 { font-size: 17px; margin: 0 0 10px; padding-right: 30px; }
@@ -204,6 +214,21 @@
     <h2>Conecta con la hoja de ruta</h2>
     <div>Dirección en línea del archivo <code>hoja_de_ruta.json</code> (se actualiza cada hora). Si no hay conexión, arrastra aquí el archivo o pulsa «Cargar archivo».</div>
     <div class="conectar"><input type="url" id="urlDatos" placeholder="https://raw.githubusercontent.com/…/hoja_de_ruta.json"><button id="bConectar">Conectar</button></div>
+  </div>
+  <div id="modos" class="modos" hidden><button data-m="ruta" class="on">Hoja de ruta</button><button data-m="vulns">Vulnerabilidades</button></div>
+  <div id="appV" hidden>
+    <div class="layout">
+      <aside class="side" id="lateralV" aria-label="Filtros de vulnerabilidades">
+        <label class="buscar">Buscar<input type="search" id="fqV" placeholder="CVE, Exchange, Windows…"></label>
+        <div id="gruposV"></div>
+      </aside>
+      <section class="cont">
+        <div class="kpis" id="kpisV"></div>
+        <div class="tabs" id="tabsV"></div>
+        <div class="nota" id="notaV"></div>
+        <div id="vistaV"></div>
+      </section>
+    </div>
   </div>
   <div id="app" hidden>
     <div class="layout">
@@ -299,8 +324,9 @@ function cargar(obj, ejemplo, mantener) {
     VISTA = "resumen"; SEL = null; PAG = 0;
     if (ejemplo) msg.innerHTML = '<div class="aviso"><b>Datos ficticios de ejemplo</b>, generados para enseñar cómo se ve. Conecta con la hoja de ruta para ver datos reales.</div>';
   }
-  $("drop").hidden = true; $("app").hidden = false;
+  $("drop").hidden = true; aplicarModo();
   $("fq").value = F.q; pintar();
+  if (MODO === "vulns") pintarV();
   return true;
 }
 
@@ -325,12 +351,13 @@ async function conectar(url, mantener) {
     if (!r.ok) throw new Error("HTTP " + r.status);
     const obj = await r.json();
     if (mantener && D && !ES_EJEMPLO && obj.generado && obj.generado === D.generado) {   // sin cambios: no se repinta
-      ULTIMA = new Date(); estadoRed(true, "En línea · sin cambios · comprobado " + hhmm(ULTIMA)); return;
+      ULTIMA = new Date(); estadoRed(true, "En línea · sin cambios · comprobado " + hhmm(ULTIMA)); await cargarVulns(url); return;
     }
     if (!cargar(obj, false, mantener)) throw new Error("formato");
     URL_DATOS = url; ULTIMA = new Date(); guardado("hr_url", url);
     $("bActualizar").hidden = false;
     estadoRed(true, "En línea · actualizado " + hhmm(ULTIMA));
+    cargarVulns(url);
     if (!TIMER) TIMER = setInterval(() => { if (!document.hidden) conectar(URL_DATOS, true); }, REFRESCO_MIN * 60000);
   } catch (e) {
     if (D && !ES_EJEMPLO) estadoRed(false, "No se pudo actualizar a las " + hhmm(new Date()) + ": se muestran los datos anteriores");
@@ -344,7 +371,13 @@ function leerFichero(f) {
   if (!f) return;
   desconectar();
   const r = new FileReader();
-  r.onload = () => { try { cargar(JSON.parse(r.result), false, false); estadoRed(false, "Archivo local (sin actualización automática)"); } catch (e) { $("msg").innerHTML = '<div class="err">No se pudo leer el archivo: no es un JSON válido.</div>'; } };
+  r.onload = () => { try {
+    const obj = JSON.parse(r.result);
+    if (obj && Array.isArray(obj.elementos) && obj.meses && obj.elementos.length && obj.elementos[0].cve) {   // es el archivo de vulnerabilidades
+      if (!D) cargar({ version: 1, elementos: [] }, false, false);
+      DV = prepararV(obj); ES_EJEMPLO_V = false; VERR = ""; MODO = "vulns"; aplicarModo(); estadoRed(false, "Archivo local de vulnerabilidades (sin actualización automática)"); return;
+    }
+    cargar(obj, false, false); estadoRed(false, "Archivo local (sin actualización automática)"); } catch (e) { $("msg").innerHTML = '<div class="err">No se pudo leer el archivo: no es un JSON válido.</div>'; } };
   r.readAsText(f);
 }
 
@@ -903,10 +936,276 @@ function ejemplo() {
   return { version: 1, generado: HOY.toISOString(), total: el.length, fuente: "ejemplo ficticio", elementos: el };
 }
 
+/* ---------- sección Vulnerabilidades (datos aparte: vulnerabilidades.json) ---------- */
+let DV = null, MODO = "ruta", VV = "resumen", PAGV = 0, SORTV = { k: "fecha", d: -1 }, VERR = "", ES_EJEMPLO_V = false;
+let VF = { q: "", mot: new Set(), sev: new Set(), fam: new Set(), prod: new Set(), mes: new Set() };   // sin marcar = se ve todo
+const MOTIVOS = ["Explotada", "KEV", "Divulgada", "Crítica", "CVSS 9+"];
+const SEV_ES = { Critical: "Crítica", Important: "Importante", Moderate: "Moderada", Low: "Baja", "": "Sin gravedad" };
+const SEV_ORDEN = ["Critical", "Important", "Moderate", "Low", ""];
+const FAM_V = [...FAMILIAS, "Dynamics 365"];
+const haceDias = (n) => new Date(HOY.getTime() - n * 86400000).toISOString().slice(0, 10);
+const fechaCorta = (iso) => (iso ? iso.slice(8, 10) + " " + MES[+iso.slice(5, 7) - 1] + " " + iso.slice(0, 4) : "");
+
+function prepararV(obj) {
+  (obj.elementos || []).forEach((e) => {
+    e._t = [e.cve, e.titulo, (e.productos || [e.producto]).join(" "), e.impacto].join(" ").toLowerCase();
+    e._f = familia(e.producto);
+    e._g = e.gravedad || "";
+    e._f2 = (e.fecha || "");
+    e._ult = [e.fecha, e.kev_fecha].filter(Boolean).sort().pop() || "";
+  });
+  return obj;
+}
+
+function aplicarModo() {
+  const hay = !!D;
+  $("modos").hidden = !hay;
+  $("app").hidden = !hay || MODO !== "ruta";
+  $("appV").hidden = !hay || MODO !== "vulns";
+  $("modos").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.m === MODO));
+  $("drawer").classList.remove("open");
+  if (MODO === "vulns") pintarV();
+}
+$("modos").addEventListener("click", (ev) => { const m = ev.target.dataset && ev.target.dataset.m; if (!m) return; MODO = m; aplicarModo(); });
+
+async function cargarVulns(urlRuta) {
+  const forzada = new URLSearchParams(location.search).get("vulns");
+  let u = forzada;
+  if (!u) { if (!/hoja_de_ruta\.json(\?|$)/.test(urlRuta || "")) return; u = urlRuta.replace(/hoja_de_ruta\.json.*$/, "vulnerabilidades.json"); }
+  try {
+    const r = await fetch(u + (u.includes("?") ? "&" : "?") + "t=" + Date.now(), { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const obj = await r.json();
+    if (!Array.isArray(obj.elementos)) throw new Error("formato");
+    if (DV && !ES_EJEMPLO_V && obj.generado && DV.generado === obj.generado) return;
+    DV = prepararV(obj); ES_EJEMPLO_V = false; VERR = "";
+  } catch (e) {
+    if (!DV || ES_EJEMPLO_V) { DV = null; VERR = "Todavía no hay datos de vulnerabilidades. Se generan con el flujo de actualización de GitHub (ejecútalo desde Actions y recarga)."; }
+  }
+  if (MODO === "vulns") pintarV();
+}
+
+/* filtros */
+function pasaV(e, omit) {
+  const q = VF.q.trim().toLowerCase();
+  if (q && !e._t.includes(q)) return false;
+  if (omit !== "mot" && VF.mot.size && !e.motivos.some((m) => VF.mot.has(m))) return false;
+  if (omit !== "sev" && VF.sev.size && !VF.sev.has(e._g)) return false;
+  if (omit !== "fam" && VF.fam.size && !VF.fam.has(e._f)) return false;
+  if (omit !== "prod" && VF.prod.size && !VF.prod.has(e.producto)) return false;
+  if (omit !== "mes" && VF.mes.size && !VF.mes.has(e.boletin)) return false;
+  return true;
+}
+const filtradosV = () => DV.elementos.filter((e) => pasaV(e, ""));
+const etiquetaBoletin = (id) => { const m = (DV.meses || []).find((x) => x.id === id); if (id === "KEV") return "Solo KEV (sin boletín reciente)"; return m ? fm(m.fecha.slice(0, 7)) + (/early/i.test(m.titulo || "") ? " (adelanto)" : "") : id; };
+
+function pintarLateralV() {
+  const cuenta = (omit, f, multi) => { const c = {}; DV.elementos.filter((e) => pasaV(e, omit)).forEach((e) => (multi ? f(e) : [f(e)]).forEach((v) => { c[v] = (c[v] || 0) + 1; })); return c; };
+  const cMot = cuenta("mot", (e) => e.motivos, true), cSev = cuenta("sev", (e) => e._g), cFam = cuenta("fam", (e) => e._f), cProd = cuenta("prod", (e) => e.producto), cMes = cuenta("mes", (e) => e.boletin);
+  const chk = (g, v, t, n, on) => `<label class="chk"><input type="checkbox" data-g="${g}" data-v="${esc(v)}"${on ? " checked" : ""}><span>${esc(t)}</span><em>${n || 0}</em></label>`;
+  const prods = Object.entries(cProd).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 80);
+  VF.prod.forEach((p) => { if (!(p in cProd)) prods.push([p, 0]); });
+  const ids = [...new Set([...(DV.meses || []).map((m) => m.id), ...Object.keys(cMes)])];
+  const prev = document.querySelector("#gruposV .listaprod") ? document.querySelector("#gruposV .listaprod").scrollTop : 0;
+  $("gruposV").innerHTML = `
+    <details open><summary>Qué me interesa</summary>
+      <div class="m" style="color:var(--muted);font-size:11.5px;margin-bottom:4px">Sin marcar se ve todo lo guardado. Si marcas varias, se ve lo que cumpla alguna.</div>
+      ${MOTIVOS.map((m) => chk("mot", m, m, cMot[m], VF.mot.has(m))).join("")}</details>
+    <details open><summary>Gravedad (según Microsoft)</summary>${SEV_ORDEN.filter((s) => cSev[s] || VF.sev.has(s)).map((s) => chk("sev", s, SEV_ES[s], cSev[s], VF.sev.has(s))).join("")}</details>
+    <details open><summary>Bloque</summary>${FAM_V.filter((f) => cFam[f] || VF.fam.has(f)).map((f) => chk("fam", f, f, cFam[f], VF.fam.has(f))).join("")}</details>
+    <details open><summary>Boletín</summary>${ids.map((id) => chk("mes", id, etiquetaBoletin(id), cMes[id], VF.mes.has(id))).join("")}</details>
+    <details><summary>Producto</summary><div class="listaprod">${prods.map(([p, n]) => chk("prod", p, p, n, VF.prod.has(p))).join("")}</div></details>
+    <button type="button" class="sec reset" data-a="resetV">Restablecer filtros</button>`;
+  const lp = document.querySelector("#gruposV .listaprod"); if (lp) lp.scrollTop = prev;
+}
+$("gruposV").addEventListener("change", (ev) => {
+  const t = ev.target; if (t.type !== "checkbox") return;
+  const S = VF[t.dataset.g]; if (!S) return;
+  if (t.checked) S.add(t.dataset.v); else S.delete(t.dataset.v);
+  PAGV = 0; pintarV();
+});
+$("gruposV").addEventListener("click", (ev) => { if (ev.target.dataset && ev.target.dataset.a === "resetV") { const q = VF.q; VF = { q, mot: new Set(), sev: new Set(), fam: new Set(), prod: new Set(), mes: new Set() }; PAGV = 0; pintarV(); } });
+let tqV; $("fqV").addEventListener("input", (ev) => { clearTimeout(tqV); tqV = setTimeout(() => { VF.q = ev.target.value; PAGV = 0; pintarV(); }, 200); });
+
+/* vistas */
+function pintarV() {
+  if (MODO !== "vulns") return;
+  if (!DV) { $("gruposV").innerHTML = ""; $("kpisV").innerHTML = ""; $("tabsV").innerHTML = ""; $("notaV").innerHTML = ""; $("vistaV").innerHTML = `<div class="vacio card">${esc(VERR || "Cargando vulnerabilidades…")}</div>`; return; }
+  const L = filtradosV();
+  $("kpisV").innerHTML = [[L.length, "vulnerabilidades con estos filtros"], [L.filter((e) => e.explotada).length, "explotadas activamente"], [L.filter((e) => e.kev).length, "en el catálogo KEV de CISA"],
+    [L.filter((e) => e._g === "Critical").length, "de gravedad crítica"], [L.filter((e) => e.publica).length, "divulgadas públicamente"]]
+    .map(([v, l]) => `<div class="kpi"><div class="n">${v}</div><div class="l">${l}</div></div>`).join("");
+  pintarLateralV();
+  $("tabsV").innerHTML = [["resumen", "Resumen"], ["lista", "Listado"]].map(([k, t]) => `<button data-k="${k}" class="${k === VV ? "on" : ""}">${t}</button>`).join("");
+  $("tabsV").querySelectorAll("button").forEach((b) => (b.onclick = () => { VV = b.dataset.k; pintarV(); }));
+  const incl = DV.meses && DV.meses.length ? DV.meses.reduce((a, m) => a + (m.total || 0), 0) : 0;
+  $("notaV").innerHTML = `Aquí solo se guardan las vulnerabilidades <b>relevantes</b> de Microsoft: explotadas, divulgadas públicamente, críticas (o CVSS 9+) y las del catálogo KEV de CISA. De las ${incl.toLocaleString("es-ES")} CVE de Microsoft en estos boletines se muestran ${DV.elementos.length}. La gravedad es la que asigna Microsoft: no sabemos si afecta a un cliente concreto hasta comprobar su entorno.`;
+  $("vistaV").innerHTML = VV === "resumen" ? vResumenV(L) : vListaV(L);
+  enlazarV();
+  const fu = (DV.fuentes || []).map((f) => `<span style="color:${f.ok ? "inherit" : "#b3261b"}" title="${esc(f.error || "")}">${f.ok ? "✓" : "✗"} ${esc(f.nombre)} (${f.n})</span>`).join(" · ");
+  const g = DV.generado ? new Date(DV.generado) : null;
+  $("fuentes").innerHTML = "Vulnerabilidades: " + fu;
+  $("pie").textContent = `${DV.elementos.length} vulnerabilidades guardadas` + (g && !isNaN(g) ? ` · generado el ${g.toLocaleDateString("es-ES")}` : "") + (DV.kev && DV.kev.version ? ` · catálogo KEV ${DV.kev.version}` : "");
+}
+
+const CLASE_MOTIVO = { Explotada: "r", KEV: "r", Divulgada: "p", "Crítica": "k", "CVSS 9+": "d" };
+const chipsV = (e) => (e.motivos || []).map((m) => `<span class="chip ${CLASE_MOTIVO[m] || "d"}">${esc(m)}</span>`).join(" ");
+function filaV(e) {
+  const primero = e.explotada ? '<span class="chip r">Explotada</span>' : e._g === "Critical" ? '<span class="chip k">Crítica</span>' : `<span class="chip d">${e.cvss != null ? e.cvss.toFixed(1) : "—"}</span>`;
+  return `<div class="ev" data-v="${esc(e.id)}"><div>${primero}</div>
+    <div><div class="t">${esc(e.titulo)}</div><div class="m">${esc(e.producto)} · ${esc(e.cve)} · ${esc(fechaCorta(e.fecha))}${e.cvss != null ? " · CVSS " + e.cvss.toFixed(1) : ""}${e.kev ? " · en KEV" : ""}</div></div>
+    <div>${chipsV(e)}</div></div>`;
+}
+function vResumenV(L) {
+  const c45 = haceDias(45);
+  const expl = L.filter((e) => e.explotada && e._ult >= c45).sort((a, b) => (a._ult < b._ult ? 1 : -1));
+  const crit = L.filter((e) => e._g === "Critical" && !e.explotada && e.fecha >= c45).sort((a, b) => (b.cvss || 0) - (a.cvss || 0) || (a.fecha < b.fecha ? 1 : -1));
+  const TOP = 5, vacio = (t) => `<div class="vacio">${t}</div>`;
+  const ir = (mot, t) => `<div class="pie"><button class="sec" data-irv="${mot}">${t}</button></div>`;
+  let h = '<div class="resumen-grid rv">';
+  h += `<div class="card rcard"><h3>¿Qué se está explotando?</h3><div class="big">${expl.length}</div><div class="sub">explotadas activamente en los últimos 45 días (Microsoft o CISA)</div>
+    ${expl.length ? expl.slice(0, TOP).map(filaV).join("") + (expl.length > TOP ? `<div class="sub">…y ${expl.length - TOP} más</div>` : "") : vacio("Ninguna con estos filtros.")}${ir("Explotada", "Ver las explotadas")}</div>`;
+  h += `<div class="card rcard"><h3>¿Qué es crítico y reciente?</h3><div class="big">${crit.length}</div><div class="sub">críticas de los últimos 45 días que aún no constan como explotadas, de mayor a menor CVSS</div>
+    ${crit.length ? crit.slice(0, TOP).map(filaV).join("") + (crit.length > TOP ? `<div class="sub">…y ${crit.length - TOP} más</div>` : "") : vacio("Ninguna con estos filtros.")}${ir("Crítica", "Ver las críticas")}</div>`;
+  const ms = (DV.meses || []).slice().sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
+  h += `<div class="card rcard"><h3>Boletines mensuales</h3><div class="big">${ms.length}</div><div class="sub">boletines de seguridad en el periodo. Cifras de todas las CVE de Microsoft del mes, no solo de las guardadas</div>
+    <table class="mini"><thead><tr><th>Boletín</th><th>CVE</th><th>Crít.</th><th>Expl.</th><th>Púb.</th></tr></thead><tbody>${ms.map((m) => `<tr><td>${esc(etiquetaBoletin(m.id))}</td><td>${m.total}</td><td>${m.criticas}</td><td>${m.explotadas}</td><td>${m.publicas}</td></tr>`).join("")}</tbody></table>
+    <div class="sub" style="margin-top:8px">«Expl.» y «Púb.» son las que Microsoft marca en su boletín. El catálogo KEV de CISA se suma aparte y suele ir por delante.</div></div>`;
+  h += "</div>";
+  h += '<div class="aviso">El resumen respeta los filtros de la barra lateral. Pulsa una vulnerabilidad para ver su ficha y preparar el kit (investigación, resumen ejecutivo, aviso al cliente y plan de remediación).</div>';
+  return h;
+}
+function vListaV(L) {
+  const k = SORTV.k, d = SORTV.d;
+  const v = (e) => (k === "cvss" ? e.cvss == null ? -1 : e.cvss : k === "gravedad" ? SEV_ORDEN.indexOf(e._g) : k === "producto" ? e.producto : k === "titulo" ? e.titulo : k === "cve" ? e.cve : e._ult);
+  const S = L.slice().sort((a, b) => (v(a) < v(b) ? -d : v(a) > v(b) ? d : 0));
+  const pags = Math.max(1, Math.ceil(S.length / PAGE)); if (PAGV >= pags) PAGV = pags - 1;
+  const th = (key, t) => `<th class="s" data-kv="${key}">${t}${SORTV.k === key ? (SORTV.d > 0 ? " ▲" : " ▼") : ""}</th>`;
+  let h = '<div class="card"><table><thead><tr>' + th("cve", "CVE") + th("titulo", "Título") + th("producto", "Producto") + th("gravedad", "Gravedad") + th("cvss", "CVSS") + "<th>Motivos</th>" + th("fecha", "Fecha") + "</tr></thead><tbody>";
+  S.slice(PAGV * PAGE, PAGV * PAGE + PAGE).forEach((e) => {
+    h += `<tr class="cl" data-v="${esc(e.id)}"><td class="nw">${esc(e.cve)}</td><td>${esc(e.titulo)}</td><td>${esc(e.producto)}</td><td>${esc(SEV_ES[e._g])}</td><td>${e.cvss != null ? e.cvss.toFixed(1) : "—"}</td><td>${chipsV(e)}</td><td class="nw">${esc(e._ult)}</td></tr>`;
+  });
+  h += "</tbody></table>" + (S.length ? "" : '<div class="vacio">Sin resultados con estos filtros.</div>') +
+    `<div class="pager"><button class="sec" id="paV"${PAGV === 0 ? " disabled" : ""}>←</button> Página ${PAGV + 1} de ${pags} (${S.length} vulnerabilidades) <button class="sec" id="psV"${PAGV >= pags - 1 ? " disabled" : ""}>→</button></div></div>`;
+  return h;
+}
+function enlazarV() {
+  document.querySelectorAll("#vistaV .ev, #vistaV tr.cl").forEach((el) => (el.onclick = () => detalleV(el.dataset.v)));
+  document.querySelectorAll("#vistaV th.s").forEach((el) => (el.onclick = () => { SORTV = { k: el.dataset.kv, d: SORTV.k === el.dataset.kv ? -SORTV.d : (el.dataset.kv === "cvss" || el.dataset.kv === "fecha" ? -1 : 1) }; PAGV = 0; pintarV(); }));
+  document.querySelectorAll("#vistaV [data-irv]").forEach((b) => (b.onclick = () => { VF.mot = new Set([b.dataset.irv]); VV = "lista"; PAGV = 0; pintarV(); }));
+  if ($("paV")) { $("paV").onclick = () => { PAGV--; pintarV(); }; $("psV").onclick = () => { PAGV++; pintarV(); }; }
+}
+
+/* ficha y kit */
+function fichaV(e) {
+  const l = (a) => ((a || []).filter(Boolean).length ? a.filter(Boolean).join(", ") : "no indicado");
+  return ["FICHA PÚBLICA DE LA VULNERABILIDAD (datos públicos de Microsoft y CISA, leídos el " + hoyISO() + ")",
+    "- Identificador: " + e.cve, "- Título: " + e.titulo, "- Producto(s): " + l(e.productos && e.productos.length ? e.productos : [e.producto]),
+    "- Tipo de impacto: " + (e.impacto || "no indicado") + " · Gravedad según Microsoft: " + (SEV_ES[e._g] || "no indicada") + " · CVSS: " + (e.cvss != null ? e.cvss.toFixed(1) : "no indicado"),
+    "- Explotación activa: " + (e.explotada ? "SÍ" + (e.kev ? " (consta en el catálogo KEV de CISA desde " + e.kev_fecha + (e.kev_limite ? "; plazo de CISA para agencias federales: " + e.kev_limite : "") + (e.ransomware === "Known" ? "; uso conocido en campañas de ransomware" : "") + ")" : " (según Microsoft)") : "no consta") + " · Divulgada públicamente: " + (e.publica ? "sí" : "no consta"),
+    "- Publicada en el boletín: " + (e.boletin === "KEV" ? "sin boletín reciente (solo catálogo KEV)" : etiquetaBoletin(e.boletin) + " (" + e.fecha + ")"),
+    "- Descripción publicada: " + (e.descripcion || "sin descripción"), "- Guía de actualización de Microsoft: " + e.enlace].join("\n");
+}
+function kitPromptsV(e) {
+  const f = fichaV(e);
+  const regla = "Reglas: usa solo información verificable y cita la fuente; no inventes KB, versiones, parches ni indicadores; no afirmes que ningún cliente está afectado sin comprobar su entorno (di qué habría que comprobar); si algo no se sabe, dilo; la gravedad es la de Microsoft, no una evaluación del riesgo real de un cliente.";
+  return [
+    { t: "1 · Investigar: ficha técnica y mitigaciones", txt:
+`Actúa como consultor de ciberseguridad senior especializado en Microsoft. Investiga esta vulnerabilidad en fuentes oficiales (Guía de actualizaciones del MSRC, Microsoft Learn, NVD y, si consta, el catálogo KEV de CISA) y devuélveme una ficha técnica.
+
+${f}
+
+Estructura:
+1. Qué es y cómo se explota (vector: red/local, si requiere autenticación o interacción del usuario).
+2. Productos y versiones afectadas, y KB o actualización que la corrige.
+3. Estado de la explotación y quién la está explotando, si es público.
+4. Mitigaciones temporales si no se puede parchear de inmediato.
+5. Cómo detectar si hubo intento de explotación (registros, alertas de Defender o consultas de Sentinel, si existen).
+6. Prioridad recomendada y por qué.
+7. Fuentes con enlace por cada afirmación importante.
+8. Qué no se sabe todavía y hay que verificar.
+
+${regla}` },
+    { t: "2 · Resumen ejecutivo para un cliente", txt:
+`Redacta un resumen ejecutivo, sin jerga, de esta vulnerabilidad para la dirección de un cliente.
+
+${f}
+
+Contexto (rellena tú): [CLIENTE_Y_SECTOR] · [PRODUCTOS_MICROSOFT_QUE_USA] · [INTERLOCUTOR_Y_ROL]
+
+Estructura: qué ha pasado en dos frases; a quién puede afectar; qué riesgo supone si no se actúa; qué recomendamos hacer y en qué plazo; qué decisión necesitamos de ellos. Máximo 150 palabras. Aclara que hay que comprobar si su entorno está afectado antes de dar nada por hecho.
+
+${regla}` },
+    { t: "3 · Aviso de seguridad por correo", txt:
+`Redacta un correo de aviso de seguridad, claro y sereno, para los contactos técnicos de un cliente.
+
+${f}
+
+Destinatarios: [CONTACTOS_Y_ROL] · Nuestra oferta de ayuda: [SERVICIO_O_OFERTA] · Firma: [NOMBRE_Y_CARGO]
+
+Estructura: asunto concreto; resumen de dos líneas; si tiene explotación activa, indícalo sin alarmismo; qué recomendamos hacer (parche o mitigación) y en qué plazo; cómo comprobar si les afecta; cómo podemos ayudarles. Tono profesional, sin vender sobre el miedo. Dos versiones: una corta y otra más técnica.
+
+${regla}` },
+    { t: "4 · Plan de comprobación y remediación", txt:
+`Prepara un plan de comprobación y remediación para un cliente con entorno Microsoft.
+
+${f}
+
+Entorno del cliente (rellena tú): [Nº_EQUIPOS_Y_SERVIDORES] · [GESTIÓN_DE_PARCHES_ACTUAL] · [HERRAMIENTAS_DE_SEGURIDAD]
+
+Entrégame una checklist por fases: inventario de activos que podrían estar afectados; priorización (considera si hay explotación activa y si el servicio está expuesto a internet); aplicación del parche o mitigaciones; verificación posterior; búsqueda de indicios de compromiso; comunicación interna; plan de vuelta atrás. Indica responsables sugeridos y plazos razonables, y qué se puede hacer en 24 horas y qué en una semana.
+
+${regla}` },
+  ];
+}
+function detalleV(id) {
+  const e = DV.elementos.find((x) => String(x.id) === String(id)); if (!e) return;
+  KIT_ACTUAL = kitPromptsV(e);
+  const nvd = "https://nvd.nist.gov/vuln/detail/" + encodeURIComponent(e.cve);
+  $("drawer").innerHTML = `<button class="x" id="dx" aria-label="Cerrar">×</button>
+    <h2>${esc(e.titulo)}</h2>
+    <div>${chipsV(e)} ${e._g && e._g !== "Critical" ? `<span class="chip d">${esc(SEV_ES[e._g])}</span>` : ""}</div>
+    <p class="d">${esc(e.descripcion) || "Sin descripción."}</p>
+    <dl>
+      <dt>CVE</dt><dd>${esc(e.cve)}</dd>
+      <dt>Productos</dt><dd>${esc((e.productos && e.productos.length ? e.productos : [e.producto]).join(", "))}</dd>
+      <dt>Impacto</dt><dd>${esc(e.impacto) || "—"}</dd>
+      <dt>CVSS</dt><dd>${e.cvss != null ? e.cvss.toFixed(1) : "—"}</dd>
+      <dt>Publicada</dt><dd>${esc(e.boletin === "KEV" ? "Solo en el catálogo KEV" : etiquetaBoletin(e.boletin) + " · " + fechaCorta(e.fecha))}</dd>
+      <dt>Explotación</dt><dd>${e.explotada ? "Activa" + (e.exp_msrc ? " (según Microsoft)" : "") : "No consta"}</dd>
+      <dt>Divulgada</dt><dd>${e.publica ? "Sí" : "No consta"}</dd>
+      ${e.kev ? `<dt>KEV (CISA)</dt><dd>Añadida el ${esc(fechaCorta(e.kev_fecha))}${e.kev_limite ? " · plazo " + esc(fechaCorta(e.kev_limite)) : ""}${e.ransomware === "Known" ? " · usada en ransomware" : ""}</dd>` : ""}
+    </dl>
+    <p><a href="${esc(urlSegura(e.enlace))}" target="_blank" rel="noopener noreferrer">Guía de actualización de Microsoft</a><br><a href="${esc(nvd)}" target="_blank" rel="noopener noreferrer">Ficha en NVD</a></p>
+    <div class="kit"><h3>Kit de preparación</h3>
+    <p class="nota">Pega cada prompt en <b>Copilot o Gemini de la empresa</b>. Los <b>[MARCADORES]</b> (cliente, contactos, entorno…) se rellenan allí; no los completes en Claude ni pegues aquí datos de clientes. Empieza por el 1 y usa su resultado en los demás.</p>
+    ${KIT_ACTUAL.map((k, i) => `<details><summary>${esc(k.t)}</summary><textarea readonly spellcheck="false">${esc(k.txt)}</textarea><button class="sec" data-kc="${i}">Copiar</button></details>`).join("")}
+    <div class="acciones"><button data-kc="todos">Copiar los 4 prompts</button></div></div>`;
+  $("drawer").classList.add("open");
+  $("dx").onclick = () => $("drawer").classList.remove("open");
+  $("drawer").querySelectorAll("[data-kc]").forEach((b) => (b.onclick = () => copiar(b.dataset.kc === "todos" ? KIT_ACTUAL.map((k) => "=== " + k.t + " ===\n" + k.txt).join("\n\n\n") : KIT_ACTUAL[+b.dataset.kc].txt, b)));
+}
+
+function ejemploVulns() {
+  const prods = ["Windows NTFS", "Microsoft Exchange Server", "Microsoft Office Outlook", "Windows DNS", "Microsoft SharePoint", "Microsoft Entra Connect", "Windows Kernel", "Microsoft Defender for Endpoint"];
+  const imp = ["Remote Code Execution", "Elevation of Privilege", "Spoofing", "Information Disclosure"], el = [];
+  const meses = [{ id: "EJ-1", titulo: "Boletín de ejemplo 1", fecha: haceDias(33), revision: "", total: 120, criticas: 9, explotadas: 1, publicas: 0, incluidas: 14 }, { id: "EJ-2", titulo: "Boletín de ejemplo 2", fecha: haceDias(3), revision: "", total: 98, criticas: 7, explotadas: 2, publicas: 1, incluidas: 14 }];
+  for (let i = 0; i < 28; i++) {
+    const p = prods[i % prods.length], crit = i % 3 === 0, ex = i % 9 === 0, kev = i % 9 === 0 && i % 2 === 0, b = meses[i % 2];
+    const motivos = [i % 14 === 5 ? "Divulgada" : "", crit ? "Crítica" : "", crit && i % 2 === 0 ? "CVSS 9+" : "", kev ? "KEV" : ""].filter(Boolean);
+    if (ex || kev) motivos.unshift("Explotada");
+    if (!motivos.length) motivos.push("Crítica");
+    el.push({ id: "v-CVE-0000-" + (1000 + i), cve: "CVE-0000-" + (1000 + i), titulo: `${p}: vulnerabilidad de ejemplo ${i + 1}`, producto: p, productos: [p], impacto: imp[i % 4], gravedad: crit || motivos.includes("Crítica") ? "Critical" : "Important",
+      cvss: crit ? 9.1 + (i % 8) / 10 : 7.2, exp_msrc: ex, publica: motivos.includes("Divulgada"), fecha: b.fecha, boletin: b.id, descripcion: "Descripción ficticia, solo para mostrar el visor.", enlace: "https://msrc.microsoft.com/update-guide",
+      kev, kev_fecha: kev ? b.fecha : "", kev_limite: kev ? haceDias(-3) : "", ransomware: kev ? "Known" : "", explotada: ex || kev, motivos });
+  }
+  return { version: 1, generado: HOY.toISOString(), total: el.length, fuente: "ejemplo ficticio", fuentes: [{ nombre: "Ejemplo ficticio", ok: true, n: el.length, error: "" }], meses, kev: { version: "ejemplo" }, elementos: el };
+}
+
 /* ---------- arranque ---------- */
 $("bCargar").onclick = () => $("fichero").click();
 $("fichero").onchange = (ev) => { leerFichero(ev.target.files[0]); ev.target.value = ""; };
-$("bEjemplo").onclick = () => { desconectar(); cargar(ejemplo(), true, false); estadoRed(false, "Datos de ejemplo"); };
+$("bEjemplo").onclick = () => { desconectar(); MODO = "ruta"; DV = prepararV(ejemploVulns()); ES_EJEMPLO_V = true; VERR = ""; cargar(ejemplo(), true, false); estadoRed(false, "Datos de ejemplo"); };
 $("bActualizar").onclick = () => conectar(URL_DATOS, true);
 $("bConectar").onclick = () => conectar($("urlDatos").value.trim(), false);
 $("urlDatos").addEventListener("keydown", (ev) => { if (ev.key === "Enter") $("bConectar").click(); });
