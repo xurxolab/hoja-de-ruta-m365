@@ -171,6 +171,14 @@
   .planbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
   .planbar .m { color: var(--muted); font-size: 12.5px; }
   td.nw { white-space: nowrap; }
+  .modos .badge { background: #b3261b; color: #fff; border-radius: 10px; padding: 0 7px; font-size: 11.5px; margin-left: 6px; }
+  .alertaV { border: 1px solid #f0b7b2; background: #fdecea; border-left: 4px solid #b3261b; border-radius: 6px; padding: 10px 14px; margin-bottom: 14px; font-size: 13px; }
+  .alertaV.ok { background: #f1f8f4; border-color: #cfe6d9; border-left-color: #0b7a5f; color: #2d5a45; }
+  .alertaV.aviso2 { background: #fff7e0; border-color: #ecd9a0; border-left-color: #c77700; }
+  .alertaV ul { margin: 6px 0 8px; padding-left: 18px; }
+  .alertaV li { margin: 2px 0; }
+  .alertaV li span { color: var(--muted); }
+  .alertaV button.lnk { background: none; border: none; color: var(--accent); padding: 0; text-decoration: underline; font-weight: 600; text-align: left; }
   .chip.r { background: #fde8e8; color: #b3261b; }
   .chip.k { background: #f1e4fb; color: #6a2c91; }
   .modos { display: flex; gap: 8px; margin: 0 0 14px; }
@@ -215,7 +223,8 @@
     <div>Dirección en línea del archivo <code>hoja_de_ruta.json</code> (se actualiza cada hora). Si no hay conexión, arrastra aquí el archivo o pulsa «Cargar archivo».</div>
     <div class="conectar"><input type="url" id="urlDatos" placeholder="https://raw.githubusercontent.com/…/hoja_de_ruta.json"><button id="bConectar">Conectar</button></div>
   </div>
-  <div id="modos" class="modos" hidden><button data-m="ruta" class="on">Hoja de ruta</button><button data-m="vulns">Vulnerabilidades</button></div>
+  <div id="modos" class="modos" hidden><button data-m="ruta" class="on">Hoja de ruta</button><button data-m="vulns" id="bModoV">Vulnerabilidades</button></div>
+  <div id="alertaV"></div>
   <div id="appV" hidden>
     <div class="layout">
       <aside class="side" id="lateralV" aria-label="Filtros de vulnerabilidades">
@@ -937,7 +946,9 @@ function ejemplo() {
 }
 
 /* ---------- sección Vulnerabilidades (datos aparte: vulnerabilidades.json) ---------- */
-let DV = null, MODO = "ruta", VV = "resumen", PAGV = 0, SORTV = { k: "fecha", d: -1 }, VERR = "", ES_EJEMPLO_V = false;
+let DV = null, MODO = "ruta", VV = "resumen", PAGV = 0, SORTV = { k: "prio", d: -1 }, VERR = "", ES_EJEMPLO_V = false;
+let SEEN = new Set((() => { try { return JSON.parse(localStorage.getItem("hr_vseen") || "[]"); } catch (e) { return []; } })());
+const guardarVistas = () => { try { localStorage.setItem("hr_vseen", JSON.stringify([...SEEN].slice(-1500))); } catch (e) {} };
 let VF = { q: "", mot: new Set(), sev: new Set(), fam: new Set(), prod: new Set(), mes: new Set() };   // sin marcar = se ve todo
 const MOTIVOS = ["Explotada", "KEV", "Divulgada", "Crítica", "CVSS 9+"];
 const SEV_ES = { Critical: "Crítica", Important: "Importante", Moderate: "Moderada", Low: "Baja", "": "Sin gravedad" };
@@ -957,6 +968,32 @@ function prepararV(obj) {
   return obj;
 }
 
+/* aviso en la página principal: explotadas o divulgadas públicamente en los últimos 14 días */
+function aRevisar() {
+  if (!DV) return null;
+  const c = haceDias(14);
+  const lista = DV.elementos.filter((e) => (e.explotada || e.publica) && e._ult >= c).sort((a, b) => (b.explotada - a.explotada) || (a._ult < b._ult ? 1 : -1));
+  return { lista, nuevas: lista.filter((e) => !SEEN.has(e.id)) };
+}
+function marcarVistas() { const r = aRevisar(); if (!r) return; r.lista.forEach((e) => SEEN.add(e.id)); guardarVistas(); }
+function pintarAlertaV() {
+  const r = aRevisar(), el = $("alertaV"), b = $("bModoV");
+  b.innerHTML = "Vulnerabilidades" + (r && r.nuevas.length ? ` <span class="badge" title="Nuevas desde tu última visita">${r.nuevas.length}</span>` : "");
+  if (!r || MODO !== "ruta" || !D) { el.innerHTML = ""; return; }
+  const falla = (DV.fuentes || []).filter((f) => !f.ok).map((f) => f.nombre);
+  const fallo = falla.length ? `<div style="margin-top:6px">⚠ No se pudo leer: ${esc(falla.join(", "))}. Puede que falten vulnerabilidades recientes.</div>` : "";
+  if (!r.lista.length) { el.innerHTML = `<div class="alertaV ok">✓ Sin vulnerabilidades explotadas ni divulgadas públicamente en los últimos 14 días.${fallo}</div>`; return; }
+  const top = r.lista.slice(0, 3).map((e) => `<li><button class="lnk" data-av="${esc(e.id)}">${esc(e.titulo)}</button> <span>· ${esc(e.producto)} · ${esc(e.cve)} · ${e.explotada ? "explotada" + (e.kev ? " (KEV)" : "") : "divulgada públicamente"} · ${esc(fechaCorta(e._ult))}</span></li>`).join("");
+  const nEx = r.lista.filter((e) => e.explotada).length;
+  el.innerHTML = `<div class="alertaV"><b>⚠ Vulnerabilidades a revisar:</b> ${r.lista.length} en los últimos 14 días (${nEx} explotada${nEx === 1 ? "" : "s"}, ${r.lista.length - nEx} divulgada${r.lista.length - nEx === 1 ? "" : "s"} públicamente)${r.nuevas.length ? ` · <b>${r.nuevas.length} nueva${r.nuevas.length === 1 ? "" : "s"} desde tu última visita</b>` : ""}.
+    <ul>${top}</ul>${r.lista.length > 3 ? `<div class="sub" style="color:var(--muted);margin-bottom:6px">…y ${r.lista.length - 3} más.</div>` : ""}<button class="sec" data-avir="1">Revisar todas</button>${fallo}</div>`;
+}
+$("alertaV").addEventListener("click", (ev) => {
+  const t = ev.target;
+  if (t.dataset && t.dataset.av) detalleV(t.dataset.av);
+  else if (t.dataset && t.dataset.avir) { VF.mot = new Set(["Explotada", "Divulgada"]); VV = "lista"; PAGV = 0; SORTV = { k: "prio", d: -1 }; MODO = "vulns"; aplicarModo(); }
+});
+
 function aplicarModo() {
   const hay = !!D;
   $("modos").hidden = !hay;
@@ -964,6 +1001,8 @@ function aplicarModo() {
   $("appV").hidden = !hay || MODO !== "vulns";
   $("modos").querySelectorAll("button").forEach((b) => b.classList.toggle("on", b.dataset.m === MODO));
   $("drawer").classList.remove("open");
+  if (MODO === "vulns" && DV && !ES_EJEMPLO_V) marcarVistas();
+  pintarAlertaV();
   if (MODO === "vulns") pintarV();
 }
 $("modos").addEventListener("click", (ev) => { const m = ev.target.dataset && ev.target.dataset.m; if (!m) return; MODO = m; aplicarModo(); });
@@ -982,6 +1021,7 @@ async function cargarVulns(urlRuta) {
   } catch (e) {
     if (!DV || ES_EJEMPLO_V) { DV = null; VERR = "Todavía no hay datos de vulnerabilidades. Se generan con el flujo de actualización de GitHub (ejecútalo desde Actions y recarga)."; }
   }
+  pintarAlertaV();
   if (MODO === "vulns") pintarV();
 }
 
@@ -1059,14 +1099,14 @@ function filaV(e) {
 function vResumenV(L) {
   const c45 = haceDias(45);
   const expl = L.filter((e) => e.explotada && e._ult >= c45).sort((a, b) => (a._ult < b._ult ? 1 : -1));
-  const crit = L.filter((e) => e._g === "Critical" && !e.explotada && e.fecha >= c45).sort((a, b) => (b.cvss || 0) - (a.cvss || 0) || (a.fecha < b.fecha ? 1 : -1));
+  const crit = L.filter((e) => e._g === "Critical" && (e.cvss || 0) >= 9 && !e.explotada && e.fecha >= c45).sort((a, b) => (b.cvss || 0) - (a.cvss || 0) || (a.fecha < b.fecha ? 1 : -1));
   const TOP = 5, vacio = (t) => `<div class="vacio">${t}</div>`;
   const ir = (mot, t) => `<div class="pie"><button class="sec" data-irv="${mot}">${t}</button></div>`;
   let h = '<div class="resumen-grid rv">';
   h += `<div class="card rcard"><h3>¿Qué se está explotando?</h3><div class="big">${expl.length}</div><div class="sub">explotadas activamente en los últimos 45 días (Microsoft o CISA)</div>
     ${expl.length ? expl.slice(0, TOP).map(filaV).join("") + (expl.length > TOP ? `<div class="sub">…y ${expl.length - TOP} más</div>` : "") : vacio("Ninguna con estos filtros.")}${ir("Explotada", "Ver las explotadas")}</div>`;
-  h += `<div class="card rcard"><h3>¿Qué es crítico y reciente?</h3><div class="big">${crit.length}</div><div class="sub">críticas de los últimos 45 días que aún no constan como explotadas, de mayor a menor CVSS</div>
-    ${crit.length ? crit.slice(0, TOP).map(filaV).join("") + (crit.length > TOP ? `<div class="sub">…y ${crit.length - TOP} más</div>` : "") : vacio("Ninguna con estos filtros.")}${ir("Crítica", "Ver las críticas")}</div>`;
+  h += `<div class="card rcard"><h3>¿Qué es muy crítico y reciente?</h3><div class="big">${crit.length}</div><div class="sub">críticas con CVSS 9 o más de los últimos 45 días que aún no constan como explotadas, de mayor a menor CVSS</div>
+    ${crit.length ? crit.slice(0, TOP).map(filaV).join("") + (crit.length > TOP ? `<div class="sub">…y ${crit.length - TOP} más</div>` : "") : vacio("Ninguna con estos filtros.")}${ir("CVSS 9+", "Ver las de CVSS 9+")}</div>`;
   const ms = (DV.meses || []).slice().sort((a, b) => (a.fecha < b.fecha ? 1 : -1));
   h += `<div class="card rcard"><h3>Boletines mensuales</h3><div class="big">${ms.length}</div><div class="sub">boletines de seguridad en el periodo. Cifras de todas las CVE de Microsoft del mes, no solo de las guardadas</div>
     <table class="mini"><thead><tr><th>Boletín</th><th>CVE</th><th>Crít.</th><th>Expl.</th><th>Púb.</th></tr></thead><tbody>${ms.map((m) => `<tr><td>${esc(etiquetaBoletin(m.id))}</td><td>${m.total}</td><td>${m.criticas}</td><td>${m.explotadas}</td><td>${m.publicas}</td></tr>`).join("")}</tbody></table>
@@ -1077,11 +1117,11 @@ function vResumenV(L) {
 }
 function vListaV(L) {
   const k = SORTV.k, d = SORTV.d;
-  const v = (e) => (k === "cvss" ? e.cvss == null ? -1 : e.cvss : k === "gravedad" ? SEV_ORDEN.indexOf(e._g) : k === "producto" ? e.producto : k === "titulo" ? e.titulo : k === "cve" ? e.cve : e._ult);
+  const v = (e) => (k === "prio" ? (e.explotada ? "2" : e.publica ? "1" : "0") + e._ult : k === "cvss" ? e.cvss == null ? -1 : e.cvss : k === "gravedad" ? SEV_ORDEN.indexOf(e._g) : k === "producto" ? e.producto : k === "titulo" ? e.titulo : k === "cve" ? e.cve : e._ult);
   const S = L.slice().sort((a, b) => (v(a) < v(b) ? -d : v(a) > v(b) ? d : 0));
   const pags = Math.max(1, Math.ceil(S.length / PAGE)); if (PAGV >= pags) PAGV = pags - 1;
   const th = (key, t) => `<th class="s" data-kv="${key}">${t}${SORTV.k === key ? (SORTV.d > 0 ? " ▲" : " ▼") : ""}</th>`;
-  let h = '<div class="card"><table><thead><tr>' + th("cve", "CVE") + th("titulo", "Título") + th("producto", "Producto") + th("gravedad", "Gravedad") + th("cvss", "CVSS") + "<th>Motivos</th>" + th("fecha", "Fecha") + "</tr></thead><tbody>";
+  let h = '<div class="card"><table><thead><tr>' + th("cve", "CVE") + th("titulo", "Título") + th("producto", "Producto") + th("gravedad", "Gravedad") + th("cvss", "CVSS") + th("prio", "Motivos") + th("fecha", "Fecha") + "</tr></thead><tbody>";
   S.slice(PAGV * PAGE, PAGV * PAGE + PAGE).forEach((e) => {
     h += `<tr class="cl" data-v="${esc(e.id)}"><td class="nw">${esc(e.cve)}</td><td>${esc(e.titulo)}</td><td>${esc(e.producto)}</td><td>${esc(SEV_ES[e._g])}</td><td>${e.cvss != null ? e.cvss.toFixed(1) : "—"}</td><td>${chipsV(e)}</td><td class="nw">${esc(e._ult)}</td></tr>`;
   });
@@ -1091,7 +1131,7 @@ function vListaV(L) {
 }
 function enlazarV() {
   document.querySelectorAll("#vistaV .ev, #vistaV tr.cl").forEach((el) => (el.onclick = () => detalleV(el.dataset.v)));
-  document.querySelectorAll("#vistaV th.s").forEach((el) => (el.onclick = () => { SORTV = { k: el.dataset.kv, d: SORTV.k === el.dataset.kv ? -SORTV.d : (el.dataset.kv === "cvss" || el.dataset.kv === "fecha" ? -1 : 1) }; PAGV = 0; pintarV(); }));
+  document.querySelectorAll("#vistaV th.s").forEach((el) => (el.onclick = () => { SORTV = { k: el.dataset.kv, d: SORTV.k === el.dataset.kv ? -SORTV.d : (el.dataset.kv === "cvss" || el.dataset.kv === "fecha" || el.dataset.kv === "prio" ? -1 : 1) }; PAGV = 0; pintarV(); }));
   document.querySelectorAll("#vistaV [data-irv]").forEach((b) => (b.onclick = () => { VF.mot = new Set([b.dataset.irv]); VV = "lista"; PAGV = 0; pintarV(); }));
   if ($("paV")) { $("paV").onclick = () => { PAGV--; pintarV(); }; $("psV").onclick = () => { PAGV++; pintarV(); }; }
 }
